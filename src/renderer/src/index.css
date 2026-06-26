@@ -1,0 +1,176 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Leycode — Geist Light theme tokens (Vercel Geist design system).
+ * Colors are sRGB hex; tokens map to Tailwind via tailwind.config.js.
+ */
+@layer base {
+  :root {
+    /* Surfaces & ink (Geist background-100 / gray-1000) */
+    --background: 255 255 255; /* #ffffff */
+    --background-200: 250 250 250; /* #fafafa */
+    --foreground: 23 23 23; /* #171717 primary ink */
+
+    --card: 255 255 255;
+    --card-foreground: 23 23 23;
+
+    --popover: 255 255 255;
+    --popover-foreground: 23 23 23;
+
+    /* Primary = solid gray-1000, secondary = subtle surface */
+    --primary: 23 23 23; /* #171717 */
+    --primary-foreground: 255 255 255; /* #ffffff */
+
+    --secondary: 242 242 242; /* gray-100 */
+    --secondary-foreground: 23 23 23;
+
+    --muted: 242 242 242; /* gray-100 */
+    --muted-foreground: 77 77 77; /* gray-900 */
+
+    /* Accent = blue (links, focus, success) */
+    --accent: 240 247 255; /* blue-100 */
+    --accent-foreground: 0 107 255; /* blue-700 */
+
+    --destructive: 234 0 29; /* red-800 */
+    --destructive-foreground: 255 255 255;
+
+    --border: 234 234 234; /* gray-400 ~ #eaeaea (alpha tokens in real Geist) */
+    --input: 234 234 234;
+    --ring: 0 107 255; /* blue-700 focus ring */
+
+    --radius: 6px;
+
+    /* Geist accent scales (100..1000) as r g b triples */
+    --blue-100: 240 247 255;
+    --blue-200: 233 244 255;
+    --blue-300: 223 239 255;
+    --blue-400: 202 231 255;
+    --blue-500: 148 204 255;
+    --blue-600: 72 174 255;
+    --blue-700: 0 107 255;
+    --blue-800: 0 89 236;
+    --blue-900: 0 95 242;
+    --blue-1000: 0 35 89;
+
+    --red-100: 255 238 239;
+    --red-200: 255 232 234;
+    --red-300: 255 227 228;
+    --red-400: 255 215 214;
+    --red-500: 255 177 179;
+    --red-600: 255 103 109;
+    --red-700: 252 0 53;
+    --red-800: 234 0 29;
+    --red-900: 216 0 27;
+    --red-1000: 71 0 12;
+
+    --amber-100: 255 246 222;
+    --amber-200: 255 244 207;
+    --amber-300: 255 241 193;
+    --amber-400: 255 220 115;
+    --amber-500: 255 197 67;
+    --amber-600: 255 166 0;
+    --amber-700: 255 174 0;
+    --amber-800: 255 147 0;
+    --amber-900: 170 77 0;
+    --amber-1000: 86 25 0;
+
+    --green-100: 236 253 236;
+    --green-200: 229 252 231;
+    --green-300: 211 250 209;
+    --green-400: 185 245 188;
+    --green-500: 130 235 141;
+    --green-600: 76 225 94;
+    --green-700: 40 169 72;
+    --green-800: 39 145 65;
+    --green-900: 16 125 50;
+    --green-1000: 0 58 0;
+
+    --teal-100: 222 255 251;
+    --teal-200: 221 254 246;
+    --teal-300: 204 249 241;
+    --teal-400: 177 247 236;
+    --teal-500: 82 240 219;
+    --teal-600: 0 227 196;
+    --teal-700: 0 172 150;
+    --teal-800: 0 146 127;
+    --teal-900: 0 127 112;
+    --teal-1000: 0 63 52;
+
+    --purple-100: 250 240 255;
+    --purple-200: 249 240 255;
+    --purple-300: 246 232 255;
+    --purple-400: 242 217 255;
+    --purple-500: 223 167 255;
+    --purple-600: 201 121 255;
+    --purple-700: 160 0 248;
+    --purple-800: 133 0 209;
+    --purple-900: 125 0 204;
+    --purple-1000: 47 0 78;
+
+    --pink-100: 255 232 246;
+    --pink-200: 255 232 243;
+    --pink-300: 255 223 235;
+    --pink-400: 255 211 225;
+    --pink-500: 253 179 204;
+    --pink-600: 249 126 167;
+    --pink-700: 242 39 130;
+    --pink-800: 228 16 110;
+    --pink-900: 196 21 98;
+    --pink-1000: 70 5 35;
+
+    /* Sidebar (the reference uses a near-white sidebar with subtle separation) */
+    --sidebar: 250 250 250;
+    --sidebar-foreground: 77 77 77;
+    --sidebar-border: 238 238 238;
+    --sidebar-active: 23 23 23;
+  }
+}
+
+@layer base {
+  * {
+    border-color: rgb(var(--border));
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background-color: rgb(var(--background-200));
+    color: rgb(var(--foreground));
+    font-feature-settings: "rlig" 1, "calt" 1, "ss01" 1;
+  }
+  /* Tabular figures for numbers in tables / stat cards */
+  .tnum {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+}
+
+/* Geist focus ring: 2px surface gap + 2px blue-700 */
+@layer utilities {
+  .focus-ring {
+    outline: none;
+    box-shadow:
+      0 0 0 2px rgb(var(--background)),
+      0 0 0 4px rgb(var(--ring));
+  }
+  /* Thin custom scrollbars to match the minimal aesthetic */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--border)) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--border));
+    border-radius: 9999px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
