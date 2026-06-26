@@ -40,7 +40,7 @@ function reducer(state: ClientState | null, action: Action): ClientState | null 
 }
 
 interface StoreCtx {
-  state: ClientState | null;
+  state: ClientState;
   dispatch: (a: Action) => Promise<void>;
 }
 
