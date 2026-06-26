@@ -58,13 +58,22 @@ export function ClientStoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
+    const api = window.leycode;
+    if (!api) {
+      // 非 Electron 环境（如纯浏览器调试）无 preload 注入，静默用 seed 兜底
+      return;
+    }
     (async () => {
-      const res = await window.leycode.getInitialState();
-      if (!cancelled && res.ok && res.data) dispatch({ type: "init", state: res.data });
+      try {
+        const res = await api.getInitialState();
+        if (!cancelled && res.ok && res.data) dispatch({ type: "init", state: res.data });
+      } catch {
+        // IPC 失败时保持 seed 兜底，不阻塞渲染
+      }
     })();
 
-    window.leycode.onAnnouncement((a) => dispatch({ type: "announcement", announcement: a }));
-    window.leycode.onSyncEvent((e) => dispatch({ type: "syncEvent", event: e }));
+    api.onAnnouncement((a) => dispatch({ type: "announcement", announcement: a }));
+    api.onSyncEvent((e) => dispatch({ type: "syncEvent", event: e }));
 
     return () => {
       cancelled = true;

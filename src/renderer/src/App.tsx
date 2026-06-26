@@ -20,7 +20,7 @@ function Shell() {
 
   useEffect(() => {
     // 点击系统通知时 main 会 send focus-announcement，这里切到首页
-    window.leycode.onFocusAnnouncement(() => setTab("home"));
+    window.leycode?.onFocusAnnouncement?.(() => setTab("home"));
   }, []);
 
   return (
