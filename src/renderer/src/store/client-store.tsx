@@ -7,6 +7,7 @@ import type {
   ProfileEditable,
 } from "@shared/types";
 import { seedState } from "@shared/seed";
+import { toast } from "@/components/toast";
 
 type Action =
   | { type: "init"; state: ClientState }
@@ -79,25 +80,30 @@ export function ClientStoreProvider({ children }: { children: ReactNode }) {
         dispatch(a);
         return;
       }
-      switch (a.type) {
-        case "syncNow":
-          await window.leycode.syncNow();
-          break;
-        case "applyTemp":
-          await window.leycode.applyTempOverrides(a.diff);
-          break;
-        case "revertTemp":
-          await window.leycode.revertTempOverrides();
-          break;
-        case "saveSettings":
-          await window.leycode.saveSettings(a.settings);
-          break;
-        case "injectCritical":
-          await window.leycode.injectCriticalAnnouncement();
-          break;
+      try {
+        switch (a.type) {
+          case "syncNow":
+            await window.leycode.syncNow();
+            break;
+          case "applyTemp":
+            await window.leycode.applyTempOverrides(a.diff);
+            break;
+          case "revertTemp":
+            await window.leycode.revertTempOverrides();
+            break;
+          case "saveSettings":
+            await window.leycode.saveSettings(a.settings);
+            break;
+          case "injectCritical":
+            await window.leycode.injectCriticalAnnouncement();
+            toast({ variant: "info", title: "已注入 critical 公告", description: "系统通知与托盘红点应已触发" });
+            break;
+        }
+      } catch (err) {
+        toast({ variant: "error", title: "操作失败", description: String(err) });
+        return;
       }
       // action 改变了 main 状态后，回拉全量对齐 renderer 镜像。
-      // 注：try/catch + toast 在 Task 15 补齐。
       const res = await window.leycode.getInitialState();
       if (res.ok && res.data) dispatch({ type: "init", state: res.data });
     },
