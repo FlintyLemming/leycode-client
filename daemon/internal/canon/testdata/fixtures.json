@@ -1,0 +1,99 @@
+[
+  {
+    "name": "base-simple",
+    "kind": "base",
+    "files": [
+      {
+        "scope": "global",
+        "path": ".claude/hooks/fmt.sh",
+        "content": "#!/bin/sh\necho ok\n",
+        "executable": true
+      },
+      {
+        "scope": "global",
+        "path": ".claude/rules/leycode/style.md",
+        "content": "# 规范\n中文内容、\"引号\"、反斜杠\\、tab\t行\n",
+        "executable": false
+      },
+      {
+        "scope": "global",
+        "path": ".claude/settings.json",
+        "content": "{\n  \"env\": {\n    \"ANTHROPIC_BASE_URL\": \"https://api.example.com/v1\",\n    \"ANTHROPIC_AUTH_TOKEN\": \"${LEYCODE_TOKEN}\"\n  }\n}\n",
+        "executable": false
+      }
+    ],
+    "projects": [],
+    "checksum": "fdc29d4f377009cc0d5d16190eaa3294c49f6fca7896e8d1c4880c276849b99d"
+  },
+  {
+    "name": "base-case-mixed-and-controls",
+    "kind": "base",
+    "files": [
+      {
+        "scope": "global",
+        "path": ".claude/skills/部署.md",
+        "content": "中文文件名",
+        "executable": false
+      },
+      {
+        "scope": "global",
+        "path": ".claude/skills/a.md",
+        "content": "小写 a ✨ emoji",
+        "executable": false
+      },
+      {
+        "scope": "global",
+        "path": ".claude/skills/B.md",
+        "content": "大写 B 控制字符 \b\f",
+        "executable": false
+      },
+      {
+        "scope": "global",
+        "path": ".claude/settings.json",
+        "content": "{\n  \"env\": {\n    \"ANTHROPIC_BASE_URL\": \"https://api.example.com/v1\",\n    \"ANTHROPIC_AUTH_TOKEN\": \"${LEYCODE_TOKEN}\"\n  }\n}\n",
+        "executable": false
+      }
+    ],
+    "projects": [],
+    "checksum": "ae20c0a5b63e8570783ae84bccd01097cf43a4582e9b204cd390e2a2937a2217"
+  },
+  {
+    "name": "group-two-projects",
+    "kind": "group",
+    "files": [
+      {
+        "scope": "pay-svc",
+        "path": ".claude/settings.json",
+        "content": "{}\n",
+        "executable": false
+      },
+      {
+        "scope": "pay-svc",
+        "path": ".claude/rules/leycode/pay.md",
+        "content": "pay 规则\n",
+        "executable": false
+      },
+      {
+        "scope": "web",
+        "path": ".claude/settings.json",
+        "content": "{\n  \"a\": 1\n}\n",
+        "executable": false
+      }
+    ],
+    "projects": [
+      {
+        "slug": "web",
+        "name": "Web 前端",
+        "targetHint": "~/repo/web",
+        "enabled": true
+      },
+      {
+        "slug": "pay-svc",
+        "name": "支付服务",
+        "targetHint": "",
+        "enabled": true
+      }
+    ],
+    "checksum": "b625d5b41a089e670f66970d078b16aedfe333d05a216fd07ca2e25c806c4a61"
+  }
+]
