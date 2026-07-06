@@ -9,6 +9,7 @@ import HomePage from "@/pages/home";
 import ConfigPage from "@/pages/config";
 import SettingsPage from "@/pages/settings";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AuthInvalidBanner, InitialApplyDialog } from "@/components/global-dialogs";
 
 type Tab = "home" | "config" | "settings";
 
@@ -19,6 +20,7 @@ function MainShell() {
   useEffect(() => api?.on("focus_tab", ({ tab: t }) => setTab(t)), [api]);
   return (
     <div className="min-h-screen bg-background">
+      <AuthInvalidBanner />
       <header className="flex items-center justify-between border-b px-6 py-3">
         <div className="font-semibold">Leycode 客户端</div>
         <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
@@ -34,6 +36,7 @@ function MainShell() {
         {tab === "config" && <ConfigPage />}
         {tab === "settings" && <SettingsPage />}
       </main>
+      <InitialApplyDialog />
     </div>
   );
 }
