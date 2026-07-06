@@ -4,7 +4,6 @@
  * 交 daemon adopt_device 后必须丢弃引用。
  */
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import type { DeviceGroupOption, LoginState } from "@shared/contract";
 import type { Logger } from "./log";
 import { challengeOf, genState, genVerifier } from "./pkce";
