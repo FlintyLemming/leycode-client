@@ -32,9 +32,9 @@ type folderResult struct {
 type opKind int
 
 const (
-	opWrite  opKind = iota // path 被写入；backup != "" 表示旧内容在 backup
-	opDelete               // path 被 rename 到 backup
-	opDirSwap              // path（目录）被 rename 到 backup（backup=="" 表示原不存在）
+	opWrite   opKind = iota // path 被写入；backup != "" 表示旧内容在 backup
+	opDelete                // path 被 rename 到 backup
+	opDirSwap               // path（目录）被 rename 到 backup（backup=="" 表示原不存在）
 )
 
 type journalOp struct {
