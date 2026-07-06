@@ -14,8 +14,9 @@
     "lint": "npm run typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
-    "dist:win": "npm run build && electron-builder --win --x64",
-    "dist:win:dir": "npm run build && electron-builder --win --x64 --dir"
+    "build:daemon": "node scripts/build-daemon.mjs",
+    "dist:win": "npm run build:daemon && npm run build && electron-builder --win --x64",
+    "dist:win:dir": "npm run build:daemon && npm run build && electron-builder --win --x64 --dir"
   },
   "build": {
     "appId": "com.leycode.client",
@@ -28,7 +29,14 @@
       "out/**/*",
       "resources/icon.png",
       "resources/tray*.png",
+      "!resources/daemon/**",
       "!**/node_modules/*/{CHANGELOG.md,README.md,readme.md,readme}"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/daemon/",
+        "to": "daemon/"
+      }
     ],
     "asar": true,
     "asarUnpack": [],

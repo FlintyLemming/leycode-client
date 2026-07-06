@@ -7,3 +7,4 @@ release/
 .vite/
 tsconfig.node.tsbuildinfo
 tsconfig.web.tsbuildinfo
+resources/daemon/
