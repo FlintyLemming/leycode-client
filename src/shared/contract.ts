@@ -1,0 +1,242 @@
+/**
+ * main ↔ preload ↔ renderer 的完整契约（TS 侧单一事实源）。
+ * daemon 侧对应 Go 结构定义在 daemon/internal/core/snapshot.go，
+ * 两侧以《plans/2026-07-05-leycode-daemon/00-overview.md》附录 A 为准，改动必须同步。
+ */
+
+// ---------- daemon 快照 ----------
+
+export type ApplyResultKind = "changed" | "noop" | "partial" | "fail";
+
+export interface SnapAccount {
+  displayName: string;
+  email: string;
+}
+
+export interface SnapGroup {
+  id: number;
+  slug: string;
+  name: string;
+}
+
+export interface SnapBinding {
+  profileId: number;
+  tool: "claude";
+  name: string;
+  slug: string;
+}
+
+export interface SnapProject {
+  slug: string;
+  name: string;
+  targetHint: string;
+  enabled: boolean;
+}
+
+export interface SnapApplied {
+  revisionId: number | null;
+  checksum: string;
+  appliedAt: string;
+}
+
+export interface DaemonSnapshot {
+  daemonVersion: string;
+  loggedIn: boolean;
+  serverUrl: string;
+  deviceId: string;
+  account: SnapAccount | null;
+  group: SnapGroup | null;
+  syncEnabled: boolean;
+  initialApplyConfirmed: boolean;
+  bindings: SnapBinding[];
+  /** key = "<profileId>:<slug>" */
+  projectPaths: Record<string, string[]>;
+  /** key = "<profileId>" */
+  profileProjects: Record<string, SnapProject[]>;
+  lastApply: { base: SnapApplied | null; groups: Record<string, SnapApplied> };
+  pendingScopes: Record<string, string[]>;
+  /** key = "<profileId|base>:<slug>|<root>" → 错误消息 */
+  failedFolders: Record<string, string>;
+  mappingInProgress: number[];
+  lastSeenEtag: string;
+  lastPollAt: string;
+  basePending: boolean;
+  baseDisabled: boolean;
+  configAvailable: boolean;
+  offline: boolean;
+  authInvalid: boolean;
+  lastError: string;
+}
+
+export interface DeviceProfileOption {
+  id: number;
+  name: string;
+  slug: string;
+  updatedAt: string;
+  distributionEnabled: boolean;
+  bound: boolean;
+}
+
+export interface DeviceGroupOption {
+  id: number;
+  slug: string;
+  name: string;
+  role?: string;
+}
+
+export interface EnableBindingResult {
+  profileId: number;
+  name: string;
+  slug: string;
+  projects: SnapProject[];
+  distributionPaused: boolean;
+}
+
+// ---------- 本机设置（Windows 侧，非机密） ----------
+
+export interface LocalSettings {
+  hubUrl: string;
+  autoLaunch: boolean;
+  closeBehavior: "minimize" | "quit";
+  notifyLevel: "all" | "important" | "silent";
+}
+
+// ---------- 引导 / 进程状态 ----------
+
+export interface WslStatus {
+  ok: boolean;
+  distro: string;
+  home: string;
+  error: string;
+}
+
+export interface DaemonProcStatus {
+  running: boolean;
+  restarting: boolean;
+  /** 连续拉起失败次数（≥5 转错误态） */
+  failures: number;
+  daemonVersion: string;
+}
+
+export interface Bootstrap {
+  appVersion: string;
+  settings: LocalSettings;
+  /** null = 探测进行中 */
+  wsl: WslStatus | null;
+  daemon: DaemonProcStatus;
+  snapshot: DaemonSnapshot | null;
+}
+
+// ---------- 登录流程 ----------
+
+export type LoginPhase = "idle" | "waiting_browser" | "select_group" | "registering" | "done" | "error";
+
+export interface LoginState {
+  phase: LoginPhase;
+  groups?: DeviceGroupOption[];
+  error?: string;
+}
+
+// ---------- 本地事件时间线（内存 50 条，不持久化） ----------
+
+export interface TimelineEvent {
+  id: number;
+  at: string; // ISO
+  kind: "apply" | "restore" | "error" | "poll" | "info";
+  title: string;
+  detail: string;
+}
+
+// ---------- main → renderer 事件 ----------
+
+export interface ApplyResultEvent {
+  region: "base" | "group";
+  profileId?: number;
+  profileName?: string;
+  result: ApplyResultKind;
+  detail: string;
+}
+
+export interface ClientEvents {
+  snapshot: DaemonSnapshot;
+  login_state: LoginState;
+  daemon_status: DaemonProcStatus;
+  wsl_status: WslStatus;
+  timeline: TimelineEvent;
+  focus_tab: { tab: "home" | "config" | "settings" };
+  apply_result: ApplyResultEvent;
+  config_available: Record<string, never>;
+  auth_invalid: { message: string };
+  binding_removed: { profileId: number; name: string };
+}
+
+export type ClientEventName = keyof ClientEvents;
+
+// ---------- IPC 频道 ----------
+
+export const IPC2 = {
+  GET_BOOTSTRAP: "leycode2:getBootstrap",
+  RETRY_WSL: "leycode2:retryWsl",
+  DAEMON_CMD: "leycode2:daemonCmd",
+  LOGIN_START: "leycode2:loginStart",
+  LOGIN_CHOOSE_GROUP: "leycode2:loginChooseGroup",
+  LOGIN_CANCEL: "leycode2:loginCancel",
+  SETTINGS_GET: "leycode2:settingsGet",
+  SETTINGS_SET: "leycode2:settingsSet",
+  PICK_FOLDER: "leycode2:pickFolder",
+  OPEN_LOGS: "leycode2:openLogs",
+  COPY_TEXT: "leycode2:copyText",
+  GET_TIMELINE: "leycode2:getTimeline",
+  LOG_FROM_RENDERER: "leycode2:logFromRenderer",
+  EVENT: "leycode2:event",
+} as const;
+
+export interface PickedFolder {
+  winPath: string;
+  wslPath: string;
+}
+
+// ---------- window.leycode ----------
+
+export interface LeycodeApi {
+  getBootstrap(): Promise<Bootstrap>;
+  retryWsl(): Promise<Bootstrap>;
+  daemon: {
+    status(): Promise<DaemonSnapshot>;
+    listProfiles(): Promise<{ profiles: DeviceProfileOption[] }>;
+    listGroups(): Promise<{ groups: DeviceGroupOption[] }>;
+    setGroup(groupId: number): Promise<DaemonSnapshot>;
+    enableBinding(profileId: number): Promise<EnableBindingResult>;
+    commitBindingPaths(profileId: number, projectPaths: Record<string, string[]>): Promise<DaemonSnapshot>;
+    cancelBinding(profileId: number): Promise<DaemonSnapshot>;
+    disableBinding(profileId: number): Promise<DaemonSnapshot>;
+    setProjectPaths(profileId: number, slug: string, paths: string[]): Promise<DaemonSnapshot>;
+    setSync(enabled: boolean): Promise<DaemonSnapshot>;
+    applyNow(profileId?: number): Promise<DaemonSnapshot>;
+    confirmInitialApply(): Promise<DaemonSnapshot>;
+    logout(): Promise<DaemonSnapshot>;
+  };
+  login: {
+    start(): Promise<void>;
+    chooseGroup(groupId: number): Promise<void>;
+    cancel(): Promise<void>;
+  };
+  settings: {
+    get(): Promise<LocalSettings>;
+    set(patch: Partial<LocalSettings>): Promise<LocalSettings>;
+  };
+  system: {
+    pickFolder(): Promise<PickedFolder | null>;
+    openLogsDir(which: "main" | "daemon"): Promise<void>;
+    copyText(text: string): Promise<void>;
+    getTimeline(): Promise<TimelineEvent[]>;
+    reportError(message: string, stack?: string): void;
+  };
+  on<K extends ClientEventName>(name: K, cb: (payload: ClientEvents[K]) => void): () => void;
+}
+
+declare global {
+  interface Window {
+    leycode?: LeycodeApi;
+  }
+}

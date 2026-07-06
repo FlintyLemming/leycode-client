@@ -19,8 +19,9 @@ function Shell() {
   const [tab, setTab] = useState<TabKey>("home");
 
   useEffect(() => {
-    // 点击系统通知时 main 会 send focus-announcement，这里切到首页
-    window.leycode?.onFocusAnnouncement?.(() => setTab("home"));
+    // 点击系统通知时 main 会 send focus-announcement，这里切到首页（旧 mock API，局部断言）
+    const bridge = (window as unknown as { leycode?: import("@shared/types").LeycodeApi }).leycode;
+    bridge?.onFocusAnnouncement?.(() => setTab("home"));
   }, []);
 
   return (

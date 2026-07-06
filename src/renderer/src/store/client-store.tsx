@@ -47,18 +47,15 @@ interface StoreCtx {
 
 const Ctx = createContext<StoreCtx | null>(null);
 
-declare global {
-  interface Window {
-    leycode: import("@shared/types").LeycodeApi;
-  }
-}
+// 旧 mock API：window.leycode 的全局声明已让位给 @shared/contract 正式契约，此处局部取用
+const mockApi = () => (window as unknown as { leycode?: import("@shared/types").LeycodeApi }).leycode;
 
 export function ClientStoreProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, null);
 
   useEffect(() => {
     let cancelled = false;
-    const api = window.leycode;
+    const api = mockApi();
     if (!api) {
       // 非 Electron 环境（如纯浏览器调试）无 preload 注入，静默用 seed 兜底
       return;
@@ -89,22 +86,24 @@ export function ClientStoreProvider({ children }: { children: ReactNode }) {
         dispatch(a);
         return;
       }
+      const bridge = mockApi();
+      if (!bridge) return;
       try {
         switch (a.type) {
           case "syncNow":
-            await window.leycode.syncNow();
+            await bridge.syncNow();
             break;
           case "applyTemp":
-            await window.leycode.applyTempOverrides(a.diff);
+            await bridge.applyTempOverrides(a.diff);
             break;
           case "revertTemp":
-            await window.leycode.revertTempOverrides();
+            await bridge.revertTempOverrides();
             break;
           case "saveSettings":
-            await window.leycode.saveSettings(a.settings);
+            await bridge.saveSettings(a.settings);
             break;
           case "injectCritical":
-            await window.leycode.injectCriticalAnnouncement();
+            await bridge.injectCriticalAnnouncement();
             toast({ variant: "info", title: "已注入 critical 公告", description: "系统通知与托盘红点应已触发" });
             break;
         }
@@ -113,7 +112,7 @@ export function ClientStoreProvider({ children }: { children: ReactNode }) {
         return;
       }
       // action 改变了 main 状态后，回拉全量对齐 renderer 镜像。
-      const res = await window.leycode.getInitialState();
+      const res = await bridge.getInitialState();
       if (res.ok && res.data) dispatch({ type: "init", state: res.data });
     },
   };

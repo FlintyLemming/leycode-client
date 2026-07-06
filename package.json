@@ -1,7 +1,7 @@
 {
-  "name": "leycode-companion",
-  "version": "0.1.0",
-  "description": "Leycode Companion — 开发者本机伴侣 (mock)",
+  "name": "leycode-client",
+  "version": "0.2.0",
+  "description": "Leycode 客户端 — 设备接入（Windows + WSL）",
   "main": "./out/main/index.js",
   "type": "module",
   "scripts": {
@@ -18,8 +18,8 @@
     "dist:win:dir": "npm run build && electron-builder --win --x64 --dir"
   },
   "build": {
-    "appId": "com.leycode.companion",
-    "productName": "Leycode Companion",
+    "appId": "com.leycode.client",
+    "productName": "Leycode",
     "directories": {
       "output": "release",
       "buildResources": "resources"
@@ -36,14 +36,16 @@
       "target": [
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
-      "artifactName": "LeycodeCompanion-${version}-portable-${arch}.exe",
+      "artifactName": "Leycode-${version}-portable-${arch}.exe",
       "icon": "resources/icon.png"
     },
     "portable": {
-      "artifactName": "LeycodeCompanion-${version}-portable-${arch}.exe"
+      "artifactName": "Leycode-${version}-portable-${arch}.exe"
     }
   },
   "dependencies": {
@@ -79,5 +81,10 @@
     "typescript": "^5.6.3",
     "vite": "^5.4.11",
     "vitest": "^2.1.8"
+  },
+  "allowScripts": {
+    "electron@33.4.11": true,
+    "electron-winstaller@5.4.0": true,
+    "esbuild@0.21.5": true
   }
 }
