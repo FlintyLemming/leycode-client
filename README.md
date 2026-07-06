@@ -1,62 +1,55 @@
-# Leycode Companion (mock)
+# Leycode 客户端（Windows + WSL）
 
-开发者本机伴侣 App 的 **客户端视角 Mock** —— 顶部三 tab（首页 / 配置定义 / 设置）+ 系统托盘 + 公告 Toast，数据全在内存 mock，与中台 mock `leycode-hub` 零耦合。
+Windows 托盘 + 主窗口应用：登录 Leycode 中台、登记设备，把组织下发的 Claude Code
+配置落到 WSL 侧（~/.claude 与各项目目录）。架构：Electron（Windows 壳）+ Go daemon
+（WSL 内单二进制，`wsl.exe --exec` 子进程，stdio JSON-lines）。
 
-> 定位：纯演示 / 验证交互，正式开发时可能换技术栈重写。临时覆盖与本机设置仅内存，重启重置。
+设计文档：docs/superpowers/specs/2026-07-04-leycode-client-design.md
+实现计划：docs/superpowers/plans/2026-07-05-leycode-daemon/ · 2026-07-05-leycode-electron-shell/（各目录 00-overview.md 起读）
 
-## 技术栈
+## 开发
 
-- Electron + electron-vite（统一 main / preload / renderer 构建）
-- React 18 + TypeScript（严格模式）
-- Tailwind CSS + shadcn 风格基件（Radix 基座，从中台 hub 拷一份）
-- 设计 token：Vercel Geist Light（从中台 hub `index.css` 拷）
-- lucide-react 图标
-- Vitest（仅 selectors 单测）
+- 依赖：Node ≥ 20、Go ≥ 1.22、（打包时）electron-builder。
+- 中台：本仓库默认连 http://127.0.0.1:3000（leycode-hub `pnpm dev`）；登录页可改地址。
+- `npm run dev` — macOS/无 WSL 环境会停在「未检测到 WSL」引导页（预期，用于 UI 调试）。
+- `npm test` / `cd daemon && go test ./...` — 全部单测不依赖 Windows。
+- `npm run dist:win` — 交叉编译 daemon + 打 win x64 portable。
 
-## 快速开始
+## 日志（排障第一入口）
 
-```bash
-npm install            # Electron 二进制下载慢时可设 ELECTRON_MIRROR
-npm run dev            # 启动 Electron + renderer HMR
-npm run typecheck      # 类型检查（node + web）
-npm test               # selectors 单测
-npm run build          # 构建到 out/
-```
+| 侧 | 位置 | 打开方式 |
+|---|---|---|
+| Windows main | `%APPDATA%/leycode-client/logs/main-YYYY-MM-DD.log` | 设置 → 关于 → Windows 日志 |
+| WSL daemon | `~/.leycode/logs/daemon-YYYY-MM-DD.log` | 设置 → 关于 → WSL 日志（\\wsl$ 路径） |
 
-## 三 Tab 功能
+JSON lines；保留 14 天；token 值一律脱敏。反馈问题请附两侧当日日志 +
+复现步骤 + 设置页「关于」截图。daemon 状态文件：`~/.leycode/state.json`（0600，含设备令牌，勿外发全文）。
 
-| Tab | 功能 |
-|---|---|
-| 首页 | 配置下发状态卡（revision/对齐/立即同步/同步事件时间线）· 活跃公告（critical 置顶 + 模拟按钮）· 模型可用状态（健康点 + 端点） |
-| 配置定义 | Profile 概览 · 只读分组卡（env/prompt/policy/Agent 物化目标）· 临时修改表单（别名映射/defaults/prompt/开关/disallowedTools）· 临时应用 / 恢复到中台版本 |
-| 设置 | 本机设置表单（自启/托盘常驻/关窗行为/同步周期/通知级别）· 关于（设备/conduitd/网关） |
+## Windows 环境探针
 
-## 托盘 / 通知
+首次在新机器验证前先跑 `scripts/win-probe.ps1` 与 `scripts/win-probe-stdio.mjs`
+（见 docs/win-probe.md），把报告发回。
 
-- 托盘图标随状态变色：normal 深灰 · 未读 critical 红点 · 漂移橙点。
-- 右键菜单：显示主窗口 · 立即同步配置 · 关于 · 退出。
-- 左键单击 = 显示并聚焦主窗口。
-- 关闭主窗口默认最小化到托盘；可在「设置」改为退出。
-- 单例锁：重复启动聚焦已有窗口。
-- critical 公告 / 同步失败 → 系统通知（受通知级别约束）；点击通知聚焦主窗口并切到首页。
+## 手测清单（Windows + WSL 真机）
 
-## 验收手测清单
+首装与登录：
+- [ ] 无 WSL 机器：显示安装引导，「重新检测」可用，不 crash
+- [ ] 首启：daemon 自动部署到 ~/.leycode/bin 并拉起（日志可见版本比对）
+- [ ] 浏览器登录：多组账号出选组页；单组直落；零组提示联系管理员
+- [ ] 登记完成进入三 tab；state.json 出现且 0600；Windows 侧无令牌落盘
 
-1. `npm install` → `npm run dev` 起得来。
-2. 三 tab 切换正常，各 tab 内容自洽。
-3. 托盘图标出现，右键菜单 4 项，左键聚焦窗口。
-4. 首页「立即同步」→ revision 跳到最新、对齐状态变绿、时间线新增 apply 事件。
-5. 首页「模拟收到 critical 公告」→ 系统通知弹出 + 托盘变红点 + 首页公告置顶。
-6. 点系统通知 → 窗口聚焦 + 切到首页。
-7. 配置定义「临时修改」→ 改字段 → 「临时应用」→ 概览 revision +1、顶部「临时覆盖」badge、「恢复到中台版本」可回滚。
-8. 设置改「关窗行为=退出」+「托盘常驻=关」→ 保存 → 关窗真正退出进程。
-9. 设置改「通知级别=静默」→ 保存 → 再模拟 critical 公告不再弹系统通知。
-10. `npm test` selectors 单测全绿。
+同步闭环：
+- [ ] 首个 200 弹「应用初始配置？」；确认后 ~/.claude 落盘、settings.json 0600 且真实 key 已注入
+- [ ] hub 发布新版本 → 自动同步开：≤ wait 秒内落盘 + 通知；关：首页/托盘提示「有新配置」，立即应用生效
+- [ ] 启用配置集向导：项目未全选文件夹时「启用」置灰；多文件夹项目两处均落盘
+- [ ] hub 给配置集新增项目：托盘橙点 + 通知，配置页补选后自动补落，回执 partial→changed（hub 设备页可核）
+- [ ] 停用配置集：确认框明示不清理；本地文件确实保留
+- [ ] 移出分组：一个轮询周期内弹「需要重新登录」，重登后恢复
 
-## 数据来源
-
-内存 mock，初始状态见 `src/shared/seed.ts`：略落后中台 1 版（演示「落后」）、1 条 critical 公告、1 个 degraded 模型、5 条同步事件（含 1 条 rollback fail）。
-
-## 不在范围内（YAGNI）
-
-真实长轮询 / 文件物化 / 回写中台 / 凭证处理 / 自动更新打包 / 多设备切换 / i18n / markdown 渲染 / 持久化。
+异常与生命周期：
+- [ ] 断网：托盘悬停显示离线，不弹通知；恢复自动继续
+- [ ] apply 失败（把项目文件夹改只读）：通知 + 配置页标红 + hub 审计 fail；恢复权限后「立即应用」成功
+- [ ] 托盘退出：wsl 内 leycode-daemon 进程消失（EOF 或 3 秒 pkill）
+- [ ] 关窗=最小化到托盘；设置改「退出」后关窗即退
+- [ ] 开机自启开关生效（注册表 Run 项）
+- [ ] 双开：第二实例聚焦已有窗口
