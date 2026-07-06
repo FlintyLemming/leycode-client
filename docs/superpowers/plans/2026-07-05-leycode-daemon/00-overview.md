@@ -34,6 +34,13 @@
 7. **state.json 扩展字段**（较设计 §8.1）：增 `server_url`、`account`、`profile_projects`（每绑定配置集最近一次下发的项目清单，UI 与 pending 判定用）；`bindings[]` 每项带 `name`/`slug`（展示用缓存）。
 8. **logout 保活**：logout 清凭据与对账字段（保留 `project_paths`、`server_url`），daemon 转空闲态不退出（同设计 §8.2）。
 
+## 探针实测回填（2026-07-06 · Win11 26200 / WSL 2.7.3 / Ubuntu）
+
+`scripts/win-probe.ps1` + `win-probe-stdio.mjs` 已在目标 Windows 实测，结果详见 `docs/win-probe.md`。对本 plan 的影响：
+
+- **✗ kill wsl.exe 不传导**：杀掉 wsl.exe 包装进程后 WSL 内进程仍存活 → main 崩溃会留孤儿 daemon。回填两道防护：daemon `--stdio` 启动时对 `$LEYCODE_DIR/daemon.lock` 取 `flock` 非阻塞排他锁，取不到即退出（D10 main.go）；壳侧每次拉起前 pkill 清理（壳 plan S5/S7 `beforeSpawn`）。
+- ✓ 其余假设全部证实：stdin EOF → 进程退出（优雅停机路径成立）、stdio 管道 UTF-8 字节透传不加 `\r`、2MB 大行不截断、`WSL_UTF8=1` 生效、`wsl -l -v` 默认输出为无 BOM UTF-16LE + CRLF（解码启发式已覆盖）、`wslpath -u` 支持盘符与 `\\wsl$` UNC、`install -m 0755` 部署可行、`pkill`（procps-ng）可用、WSL 为 x86_64。
+
 ---
 
 ## 附录 A · stdio 协议（本 plan 与 Electron 壳 plan 的共同契约，两侧代码以此为准）

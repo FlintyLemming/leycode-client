@@ -22,6 +22,10 @@
 - 每任务 `npm run typecheck && npm test` 通过后才 commit；commit 前缀 `feat(shell):` / `test(shell):` / `chore:` / `docs:`。
 - mock 代码删除范围以任务清单为准（mock 冻结在 `feat/leycode-companion-mock` 分支，main 上按需删改无兼容负担）。
 
+## 探针实测回填（2026-07-06 · Win11 26200 / WSL 2.7.3 / Ubuntu）
+
+Task S1 探针已在目标 Windows 实测（结果详见 `docs/win-probe.md`）。已回填本 plan：**kill wsl.exe 不会连带终止 WSL 内进程** → S5 `DaemonClient` 增加 `beforeSpawn` 钩子、S7 传入 pkill 清孤儿（daemon 侧另有 flock 单实例锁，见 daemon plan D10）。其余假设全部证实（`WSL_UTF8=1` 生效、无 BOM UTF-16LE+CRLF 解码、UNC wslpath、install 部署、pkill 存在、stdio 字节透传/EOF 退出/大行不截断）。注意 PowerShell 管道对中文有编码损耗（探针 `hello-??-123`），但 Node spawn 管道字节精确——生产路径（Electron spawn）不受影响。
+
 ## 任务索引（按顺序执行；S1 应最先交付给用户拿去 Windows 跑）
 
 | 部分文件 | 任务 |

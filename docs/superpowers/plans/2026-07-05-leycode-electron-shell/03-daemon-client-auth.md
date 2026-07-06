@@ -11,7 +11,7 @@
 
 **Interfaces:**
 - Produces:
-  - `DaemonClientOptions{ command: string; args: string[]; log: Logger; onEvent(name: string, payload: Record<string, unknown>): void; onStatus(s: DaemonProcStatus): void; forceKill?: () => Promise<void> }`
+  - `DaemonClientOptions{ command: string; args: string[]; log: Logger; onEvent(name: string, payload: Record<string, unknown>): void; onStatus(s: DaemonProcStatus): void; beforeSpawn?: () => Promise<void>; forceKill?: () => Promise<void> }`——`beforeSpawn` 在每次拉起前执行（生产 = pkill 清理孤儿 daemon；探针实测 kill wsl.exe 不传导到 WSL 内进程，main 崩溃会留孤儿）
   - `class DaemonClient`：`start(): void`、`request<T>(cmd: string, args?: Record<string, unknown>, timeoutMs?: number): Promise<T>`、`stop(): Promise<void>`（关 stdin → 等 3s → `forceKill`（生产 = `wsl.exe --exec pkill -f .leycode/bin/leycode-daemon`）→ `child.kill()`）、`status(): DaemonProcStatus`
 - 重拉策略（设计 §4.2）：非 stop 触发的退出 → 1s/2s/4s…上限 60s 重拉；**连续 5 次**「拉起后未收到任何合法协议行即退出」→ 停止重拉并 `onStatus({running:false, failures:5,…})`；收到任意合法行即清零 failures。
 - 每次收发行 debug 日志；stderr 每行 → `log.child("daemon-stderr").info`。
@@ -141,6 +141,8 @@ export interface DaemonClientOptions {
   log: Logger;
   onEvent(name: string, payload: Record<string, unknown>): void;
   onStatus(s: DaemonProcStatus): void;
+  /** 每次拉起前执行：清理孤儿实例（探针实测 kill wsl.exe 不传导，须 pkill） */
+  beforeSpawn?: () => Promise<void>;
   forceKill?: () => Promise<void>;
   restartBaseMs?: number;
 }
@@ -184,12 +186,18 @@ export class DaemonClient {
 
   start(): void {
     this.stopped = false;
-    this.spawnChild();
+    void this.spawnChild();
   }
 
-  private spawnChild(): void {
+  private async spawnChild(): Promise<void> {
     this.gotValidLine = false;
     this.restarting = false;
+    try {
+      await this.opts.beforeSpawn?.();
+    } catch (err) {
+      this.log.warn("beforeSpawn 清理失败（继续拉起）", { err: String(err) });
+    }
+    if (this.stopped) return;
     this.log.info("拉起 daemon", { command: this.opts.command, args: this.opts.args });
     const child = spawn(this.opts.command, this.opts.args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     this.child = child;
@@ -219,7 +227,7 @@ export class DaemonClient {
       const base = this.opts.restartBaseMs ?? 1000;
       const delay = Math.min(base * 2 ** Math.max(this.failures, 0), 60000);
       setTimeout(() => {
-        if (!this.stopped) this.spawnChild();
+        if (!this.stopped) void this.spawnChild();
       }, delay);
     });
     this.pushStatus();

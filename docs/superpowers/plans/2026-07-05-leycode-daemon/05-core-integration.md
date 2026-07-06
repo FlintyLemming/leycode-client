@@ -1258,6 +1258,24 @@ Expected: PASS（7 个用例）
 
 ```go
 	stateDir := leycodeDir()
+	// 单实例守卫（探针实测 2026-07-06：kill wsl.exe 不会连带终止 WSL 内进程，
+	// main 崩溃可能留下孤儿 daemon——flock 保证同一时刻只有一个实例存活；
+	// 壳侧 DaemonClient 的 beforeSpawn pkill 是另一道防护）
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		log.Error("创建状态目录失败", "err", err.Error())
+		os.Exit(1)
+	}
+	lock, err := os.OpenFile(filepath.Join(stateDir, "daemon.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		log.Error("打开锁文件失败", "err", err.Error())
+		os.Exit(1)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		log.Error("已有 leycode-daemon 实例在运行，本进程退出")
+		fmt.Fprintln(os.Stderr, "another leycode-daemon instance is running")
+		os.Exit(3)
+	}
 	st, err := state.Open(stateDir)
 	if err != nil {
 		log.Error("state 初始化失败", "err", err.Error())
@@ -1286,7 +1304,7 @@ Expected: PASS（7 个用例）
 	log.Info("daemon 退出", "version", version)
 ```
 
-对应 import 增加 `"leycode-daemon/internal/core"`、`"leycode-daemon/internal/poller"`、`"leycode-daemon/internal/state"`、`"leycode-daemon/internal/stdio"`，并删除「stdio 模式尚未接线」两行。
+对应 import 增加 `"syscall"`、`"leycode-daemon/internal/core"`、`"leycode-daemon/internal/poller"`、`"leycode-daemon/internal/state"`、`"leycode-daemon/internal/stdio"`（`fmt`/`os`/`path/filepath` 已有），并删除「stdio 模式尚未接线」两行。`syscall.Flock` 在 linux 与 darwin 均可用，macOS 上测试不受影响。
 
 - [ ] **Step 8: 全量测试 + 手动冒烟**
 

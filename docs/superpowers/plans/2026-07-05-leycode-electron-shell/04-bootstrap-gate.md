@@ -214,6 +214,10 @@ async function boot(c: Ctx): Promise<void> {
       c.onDaemonEvent(name, payload);
     },
     onStatus: (s) => c.send("daemon_status", s),
+    // 探针实测：kill wsl.exe 不传导到 WSL 内进程——拉起前先清孤儿（daemon 侧另有 flock 双保险）
+    beforeSpawn: async () => {
+      await runWsl(["--exec", "pkill", "-f", ".leycode/bin/leycode-daemon"], c.log);
+    },
     forceKill: async () => {
       await runWsl(["--exec", "pkill", "-f", ".leycode/bin/leycode-daemon"], c.log);
     },
