@@ -9,6 +9,9 @@ import { createLogger, type Logger } from "./log";
 import { SettingsStore } from "./settings";
 import { daemonSpawnArgs, deployDaemon, detectWsl, runWsl } from "./wsl";
 import { registerIpc } from "./ipc";
+import { Timeline } from "./timeline";
+import { createTray } from "./tray";
+import { sendNotification } from "./notify";
 
 export interface Ctx {
   log: Logger;
@@ -29,6 +32,7 @@ export interface Ctx {
 }
 
 let ctx: Ctx;
+let trayHandle: ReturnType<typeof createTray> | null = null;
 
 function createWindow(c: Ctx): BrowserWindow {
   const win = new BrowserWindow({
@@ -194,6 +198,79 @@ app.whenReady().then(() => {
 
   registerIpc(ctx);
   ctx.win = createWindow(ctx);
+
+  const timeline = new Timeline();
+  const tray = createTray(ctx);
+  trayHandle = tray;
+  ctx.getTimeline = () => timeline.list();
+
+  const pushTimeline = (kind: Parameters<Timeline["push"]>[0], title: string, detail: string) => {
+    ctx.send("timeline", timeline.push(kind, title, detail));
+  };
+
+  ctx.onDaemonEvent = (name, payload) => {
+    const snap = ctx.snapshot;
+    switch (name) {
+      case "state_changed":
+        break; // 快照广播已在 onEvent 主路径完成
+      case "apply_result": {
+        const p = payload as { region: string; profileName?: string; profileId?: number; result: string; detail: string };
+        const target = p.region === "base" ? "基础配置" : p.profileName || `配置集 #${p.profileId}`;
+        const labels: Record<string, string> = { changed: "已应用", noop: "无变化", partial: "部分待选文件夹", fail: "失败" };
+        pushTimeline(p.result === "fail" ? "error" : "apply", `${target} · ${labels[p.result] ?? p.result}`, p.detail);
+        if (p.result === "fail") sendNotification(ctx, "apply_fail", "配置应用失败", `${target}：${p.detail}`, "home");
+        if (p.result === "partial") sendNotification(ctx, "pending_paths", "有项目待选文件夹", `${target}：${p.detail}`, "config");
+        break;
+      }
+      case "config_available":
+        pushTimeline("poll", "发现新配置", snap?.syncEnabled ? "等待首次确认" : "自动同步已关闭，可手动立即应用");
+        sendNotification(ctx, "config_available", "有新配置可用", "点击查看并应用", "home");
+        break;
+      case "auth_invalid":
+        pushTimeline("error", "需要重新登录", String((payload as { message?: string }).message ?? ""));
+        sendNotification(ctx, "auth_invalid", "需要重新登录", "设备访问被拒绝（可能已被移出分组）", "settings");
+        break;
+      case "binding_removed": {
+        const p = payload as { name?: string; profileId: number };
+        pushTimeline("info", "配置集已被中台移除", `${p.name ?? p.profileId}（本地文件保留）`);
+        sendNotification(ctx, "binding_removed", "配置集已被移除", `${p.name ?? p.profileId}，本地文件保留`, "config");
+        break;
+      }
+      case "poll_error":
+        pushTimeline("error", "与中台连接中断", String((payload as { message?: string }).message ?? ""));
+        break; // 设计 §十：离线不弹系统通知
+      case "poll_recovered":
+        pushTimeline("info", "与中台连接已恢复", "");
+        break;
+      case "base_state": {
+        const p = payload as { pending: boolean; disabled: boolean };
+        if (p.pending) pushTimeline("info", "组织基础配置未就绪", "等待管理员发布");
+        if (p.disabled) pushTimeline("info", "组织基础配置已暂停下发", "");
+        break;
+      }
+      default:
+        break;
+    }
+    tray.update();
+  };
+
+  // daemon 连拉失败 → 通知一次
+  let daemonDownNotified = false;
+  const origSend = ctx.send.bind(ctx);
+  ctx.send = (name, payload) => {
+    origSend(name, payload);
+    if (name === "daemon_status") {
+      const s = payload as { running: boolean; failures: number };
+      if (!s.running && s.failures >= 5 && !daemonDownNotified) {
+        daemonDownNotified = true;
+        sendNotification(ctx, "daemon_down", "后台进程无法启动", "请打开日志目录排查", "settings");
+      }
+      if (s.running) daemonDownNotified = false;
+      tray.update();
+    }
+    if (name === "snapshot") tray.update();
+  };
+
   void boot(ctx);
 });
 
@@ -202,6 +279,8 @@ app.on("before-quit", (e) => {
   e.preventDefault();
   ctx.quitting = true;
   ctx.log.info("应用退出，停止 daemon");
+  trayHandle?.destroy();
+  trayHandle = null;
   Promise.resolve(ctx.daemon?.stop()).finally(() => app.quit());
 });
 
