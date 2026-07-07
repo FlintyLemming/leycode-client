@@ -1,8 +1,10 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { describe, expect, it, vi } from "vitest";
+import type { ClaudeInstallDone } from "@shared/contract";
 import type { Logger } from "./log";
 import type { RunResult } from "./wsl";
-import { detectClaudeCli, parseClaudeCliOutput } from "./claude-cli";
+import { ClaudeInstaller, detectClaudeCli, parseClaudeCliOutput } from "./claude-cli";
 
 const fakeLog = {
   debug() {}, info() {}, warn() {}, error() {},
@@ -51,5 +53,114 @@ describe("detectClaudeCli", () => {
     const st = await detectClaudeCli(fakeLog, runnerOf({ code: -1, stdout: "", stderr: "" }));
     expect(st.installed).toBe(false);
     expect(st.error).toContain("检测失败");
+  });
+});
+
+class FakeChild extends EventEmitter {
+  stdout = new EventEmitter();
+  stderr = new EventEmitter();
+  killed = false;
+  kill(): boolean {
+    this.killed = true;
+    this.emit("exit", null);
+    return true;
+  }
+}
+
+interface Harness {
+  child: FakeChild;
+  lines: Array<{ line: string; stream: string }>;
+  done: Promise<ClaudeInstallDone>;
+  installer: ClaudeInstaller;
+  orphansKilled: () => boolean;
+}
+
+function makeInstaller(recheckInstalled: boolean, timeoutMs?: number): Harness {
+  const child = new FakeChild();
+  const lines: Array<{ line: string; stream: string }> = [];
+  let orphans = false;
+  let resolveDone!: (d: ClaudeInstallDone) => void;
+  const done = new Promise<ClaudeInstallDone>((r) => { resolveDone = r; });
+  const installer = new ClaudeInstaller({
+    log: fakeLog,
+    onLine: (line, stream) => lines.push({ line, stream }),
+    onDone: resolveDone,
+    recheck: async () => ({ checking: false, installed: recheckInstalled, version: "2.0.13", path: "/x/claude", error: "" }),
+    killOrphans: async () => { orphans = true; },
+    spawnFn: (() => child) as never,
+    timeoutMs,
+  });
+  return { child, lines, done, installer, orphansKilled: () => orphans };
+}
+
+describe("ClaudeInstaller", () => {
+  it("跨 chunk 拆行 + 退出码 0 且重检命中 → success（带版本）", async () => {
+    const h = makeInstaller(true);
+    h.installer.start();
+    h.child.stdout.emit("data", Buffer.from("hel"));
+    h.child.stdout.emit("data", Buffer.from("lo\nwor"));
+    h.child.stdout.emit("data", Buffer.from("ld\n"));
+    h.child.emit("exit", 0);
+    const done = await h.done;
+    expect(h.lines).toEqual([
+      { line: "hello", stream: "stdout" },
+      { line: "world", stream: "stdout" },
+    ]);
+    expect(done.phase).toBe("success");
+    expect(done.message).toContain("2.0.13");
+  });
+
+  it("exit 时残留半行也会吐出", async () => {
+    const h = makeInstaller(true);
+    h.installer.start();
+    h.child.stdout.emit("data", Buffer.from("no newline"));
+    h.child.emit("exit", 0);
+    await h.done;
+    expect(h.lines).toEqual([{ line: "no newline", stream: "stdout" }]);
+  });
+
+  it("stderr 标记 stream + 非零退出 + curl 缺失提示", async () => {
+    const h = makeInstaller(true);
+    h.installer.start();
+    h.child.stderr.emit("data", Buffer.from("bash: curl: command not found\n"));
+    h.child.emit("exit", 127);
+    const done = await h.done;
+    expect(h.lines[0]).toEqual({ line: "bash: curl: command not found", stream: "stderr" });
+    expect(done.phase).toBe("failed");
+    expect(done.message).toContain("curl");
+  });
+
+  it("退出码 0 但重检未装到 → failed（防 PATH 假阳性）", async () => {
+    const h = makeInstaller(false);
+    h.installer.start();
+    h.child.emit("exit", 0);
+    const done = await h.done;
+    expect(done.phase).toBe("failed");
+    expect(done.message).toContain("未检测到 claude");
+  });
+
+  it("cancel → kill + 清孤儿 + phase=cancelled", async () => {
+    const h = makeInstaller(true);
+    h.installer.start();
+    await h.installer.cancel();
+    const done = await h.done;
+    expect(h.child.killed).toBe(true);
+    expect(h.orphansKilled()).toBe(true);
+    expect(done.phase).toBe("cancelled");
+  });
+
+  it("超时 → kill + failed（超时文案）", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const h = makeInstaller(true, 1000);
+      h.installer.start();
+      vi.advanceTimersByTime(1001);
+      const done = await h.done;
+      expect(h.child.killed).toBe(true);
+      expect(done.phase).toBe("failed");
+      expect(done.message).toContain("超时");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
