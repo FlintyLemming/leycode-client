@@ -9,6 +9,7 @@ const boot = (over: Partial<Bootstrap> = {}): Bootstrap => ({
   wsl: { ok: true, distro: "Ubuntu", home: "/home/u", error: "" },
   daemon: { running: true, restarting: false, failures: 0, daemonVersion: "0.2.0" },
   snapshot: null,
+  claudeCli: null,
   ...over,
 });
 const snap = (loggedIn: boolean) => ({ loggedIn } as unknown as DaemonSnapshot);

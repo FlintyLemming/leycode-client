@@ -31,6 +31,11 @@ const api: LeycodeApi = {
     get: () => ipcRenderer.invoke(IPC2.SETTINGS_GET),
     set: (patch) => ipcRenderer.invoke(IPC2.SETTINGS_SET, patch),
   },
+  claudeCli: {
+    recheck: () => ipcRenderer.invoke(IPC2.CLAUDE_RECHECK),
+    installStart: () => ipcRenderer.invoke(IPC2.CLAUDE_INSTALL_START),
+    installCancel: () => ipcRenderer.invoke(IPC2.CLAUDE_INSTALL_CANCEL),
+  },
   system: {
     pickFolder: () => ipcRenderer.invoke(IPC2.PICK_FOLDER),
     openLogsDir: (which) => ipcRenderer.invoke(IPC2.OPEN_LOGS, which),

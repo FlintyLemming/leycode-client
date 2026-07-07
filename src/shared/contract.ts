@@ -129,6 +129,32 @@ export interface DaemonProcStatus {
   daemonVersion: string;
 }
 
+// ---------- Claude CLI（WSL 内；设计 specs/2026-07-07-claude-cli-detect-install-design.md） ----------
+
+/** 安装命令唯一事实源：main 执行、renderer 确认页展示，两侧共用。 */
+export const CLAUDE_INSTALL_COMMAND = "curl -fsSL https://claude.ai/install.sh | bash";
+
+export interface ClaudeCliStatus {
+  /** 检测进行中（boot 触发或手动重检） */
+  checking: boolean;
+  installed: boolean;
+  /** 解析自 `claude --version`，未安装/解析失败为 "" */
+  version: string;
+  /** `command -v claude` 结果，未安装为 "" */
+  path: string;
+  /** 检测过程本身失败（wsl 调用异常/超时）；「未安装」不算 error */
+  error: string;
+}
+
+export type ClaudeInstallPhase = "running" | "success" | "failed" | "cancelled";
+
+export interface ClaudeInstallDone {
+  phase: Exclude<ClaudeInstallPhase, "running">;
+  /** 被 kill（中断/超时）时可能为 null */
+  exitCode: number | null;
+  message: string;
+}
+
 export interface Bootstrap {
   appVersion: string;
   settings: LocalSettings;
@@ -136,6 +162,8 @@ export interface Bootstrap {
   wsl: WslStatus | null;
   daemon: DaemonProcStatus;
   snapshot: DaemonSnapshot | null;
+  /** null = WSL 未就绪，无从检测 */
+  claudeCli: ClaudeCliStatus | null;
 }
 
 // ---------- 登录流程 ----------
@@ -179,6 +207,9 @@ export interface ClientEvents {
   config_available: Record<string, never>;
   auth_invalid: { message: string };
   binding_removed: { profileId: number; name: string };
+  claude_cli_status: ClaudeCliStatus;
+  claude_install_output: { line: string; stream: "stdout" | "stderr" };
+  claude_install_done: ClaudeInstallDone;
 }
 
 export type ClientEventName = keyof ClientEvents;
@@ -199,6 +230,9 @@ export const IPC2 = {
   COPY_TEXT: "leycode2:copyText",
   GET_TIMELINE: "leycode2:getTimeline",
   LOG_FROM_RENDERER: "leycode2:logFromRenderer",
+  CLAUDE_RECHECK: "leycode2:claudeRecheck",
+  CLAUDE_INSTALL_START: "leycode2:claudeInstallStart",
+  CLAUDE_INSTALL_CANCEL: "leycode2:claudeInstallCancel",
   EVENT: "leycode2:event",
 } as const;
 
@@ -235,6 +269,13 @@ export interface LeycodeApi {
   settings: {
     get(): Promise<LocalSettings>;
     set(patch: Partial<LocalSettings>): Promise<LocalSettings>;
+  };
+  claudeCli: {
+    recheck(): Promise<ClaudeCliStatus>;
+    /** 已有安装进行中 / WSL 未就绪 → reject */
+    installStart(): Promise<void>;
+    /** 无安装进行中 → 幂等静默 */
+    installCancel(): Promise<void>;
   };
   system: {
     pickFolder(): Promise<PickedFolder | null>;

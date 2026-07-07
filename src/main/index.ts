@@ -182,6 +182,7 @@ app.whenReady().then(() => {
       wsl: ctx.wsl,
       daemon: ctx.daemon?.status() ?? { running: false, restarting: false, failures: 0, daemonVersion: "" },
       snapshot: ctx.snapshot,
+      claudeCli: null, // T4 接管为 ctx.claudeCli
     }),
     startLogin: () => startLogin(ctx),
     getTimeline: () => [], // S8 接管
