@@ -48,6 +48,31 @@ func TestUpdatePersistsAtomically(t *testing.T) {
 	}
 }
 
+func TestAnnouncementsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Open(dir)
+	exp := "2026-08-01T00:00:00.000Z"
+	err := s.Update(func(st *State) {
+		st.Announcements = []Announcement{
+			{ID: 3, Level: "critical", Title: "T", Body: "B", PublishedAt: "2026-07-07T00:00:00.000Z", ExpiresAt: &exp},
+		}
+		st.AnnouncementsEtag = "a1"
+		st.ShownAnnouncementIDs = []int64{3}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := s2.Get()
+	if len(st.Announcements) != 1 || st.Announcements[0].ID != 3 || *st.Announcements[0].ExpiresAt != exp ||
+		st.AnnouncementsEtag != "a1" || len(st.ShownAnnouncementIDs) != 1 || st.ShownAnnouncementIDs[0] != 3 {
+		t.Fatalf("公告字段读回不一致: %+v", st)
+	}
+}
+
 func TestGetReturnsCopy(t *testing.T) {
 	s, _ := Open(t.TempDir())
 	st := s.Get()

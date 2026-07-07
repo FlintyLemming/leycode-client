@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DaemonSnapshot } from "@shared/contract";
-import { folderCountOf, profileStatusOf } from "./home-selectors";
+import type { SnapAnnouncement } from "@shared/contract";
+import { folderCountOf, profileStatusOf, sortAnnouncements } from "./home-selectors";
 
 const base = {
   daemonVersion: "x", loggedIn: true, serverUrl: "", deviceId: "d", account: null, group: null,
@@ -30,5 +31,16 @@ describe("folderCountOf", () => {
   it("只数本配置集前缀的文件夹", () => {
     expect(folderCountOf(base, 11)).toBe(3);
     expect(folderCountOf(base, 12)).toBe(1);
+  });
+});
+
+describe("sortAnnouncements", () => {
+  const ann = (id: number, level: SnapAnnouncement["level"], publishedAt: string): SnapAnnouncement => ({
+    id, level, title: "t", body: "b", publishedAt, expiresAt: null,
+  });
+  it("critical 置顶，级内按发布时间倒序，不改原数组", () => {
+    const list = [ann(1, "info", "2026-07-06"), ann(2, "critical", "2026-07-01"), ann(3, "warn", "2026-07-05"), ann(4, "info", "2026-07-07")];
+    expect(sortAnnouncements(list).map((a) => a.id)).toEqual([2, 3, 4, 1]);
+    expect(list.map((a) => a.id)).toEqual([1, 2, 3, 4]);
   });
 });

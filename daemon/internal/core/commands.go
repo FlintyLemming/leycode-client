@@ -96,6 +96,10 @@ func (c *Core) cmdAdopt(raw json.RawMessage) (any, *stdio.Error) {
 		s.InitialApplyConfirmed = false
 		s.Account = &state.Account{DisplayName: a.Account.DisplayName, Email: a.Account.Email}
 		s.Group = &state.Group{ID: a.Group.ID, Slug: a.Group.Slug, Name: a.Group.Name}
+		// 换设备/账号 → 公告缓存与去重集作废
+		s.Announcements = nil
+		s.AnnouncementsEtag = ""
+		s.ShownAnnouncementIDs = nil
 	}); err != nil {
 		return nil, errOf("STATE_WRITE_FAILED", err.Error())
 	}
@@ -173,6 +177,10 @@ func (c *Core) cmdSetGroup(raw json.RawMessage) (any, *stdio.Error) {
 		s.PendingScopes = map[string][]string{}
 		s.ProfileProjects = map[string][]state.Project{}
 		s.LastSeenEtag = "" // 组变 → 复合 ETag 锚点失效，下一轮取全量
+		// 组变 → 公告可见集全换，缓存与去重集一并作废
+		s.Announcements = nil
+		s.AnnouncementsEtag = ""
+		s.ShownAnnouncementIDs = nil
 	})
 	c.mapping = map[int64]bool{}
 	c.configAvailable = false
@@ -461,6 +469,9 @@ func (c *Core) cmdLogout() (any, *stdio.Error) {
 		s.PendingScopes = map[string][]string{}
 		s.ProfileProjects = map[string][]state.Project{}
 		s.LastSeenEtag = ""
+		s.Announcements = nil
+		s.AnnouncementsEtag = ""
+		s.ShownAnnouncementIDs = nil
 		// 保留 server_url 与 project_paths
 	})
 	c.authInvalid, c.configAvailable, c.offline = false, false, false

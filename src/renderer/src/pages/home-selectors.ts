@@ -1,4 +1,4 @@
-import type { DaemonSnapshot } from "@shared/contract";
+import type { DaemonSnapshot, SnapAnnouncement } from "@shared/contract";
 
 export interface ProfileStatus {
   kind: "applied" | "awaiting" | "partial" | "failed" | "mapping";
@@ -26,6 +26,14 @@ export function folderCountOf(snap: DaemonSnapshot, profileId: number): number {
   return Object.entries(snap.projectPaths)
     .filter(([k]) => k.startsWith(`${profileId}:`))
     .reduce((n, [, paths]) => n + paths.length, 0);
+}
+
+/** critical 置顶，级内按发布时间倒序。 */
+export function sortAnnouncements(list: SnapAnnouncement[]): SnapAnnouncement[] {
+  const rank: Record<SnapAnnouncement["level"], number> = { critical: 0, warn: 1, info: 2 };
+  return [...list].sort(
+    (a, b) => rank[a.level] - rank[b.level] || b.publishedAt.localeCompare(a.publishedAt),
+  );
 }
 
 export function relativeTime(iso: string): string {

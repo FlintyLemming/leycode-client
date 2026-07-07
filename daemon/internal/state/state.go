@@ -46,6 +46,16 @@ type LastApply struct {
 	Groups map[string]RegionApplied `json:"groups"` // key = profileId 十进制串
 }
 
+// Announcement 缓存中台下发的 active 公告（块五 §4.4），重启即显。
+type Announcement struct {
+	ID          int64   `json:"id"`
+	Level       string  `json:"level"`
+	Title       string  `json:"title"`
+	Body        string  `json:"body"`
+	PublishedAt string  `json:"published_at"`
+	ExpiresAt   *string `json:"expires_at,omitempty"`
+}
+
 type State struct {
 	ServerURL             string               `json:"server_url,omitempty"`
 	DeviceID              string               `json:"device_id,omitempty"`
@@ -61,6 +71,10 @@ type State struct {
 	PendingScopes         map[string][]string  `json:"pending_scopes"`
 	LastSeenEtag          string               `json:"last_seen_etag,omitempty"`
 	LastPollAt            string               `json:"last_poll_at,omitempty"`
+	Announcements         []Announcement       `json:"announcements"`
+	AnnouncementsEtag     string               `json:"announcements_etag,omitempty"`
+	// 块五 D5 端侧去重：已展示公告 id 集，每次摄取后收敛为当前 active 集
+	ShownAnnouncementIDs []int64 `json:"shown_announcement_ids"`
 }
 
 func PathKey(profileID int64, slug string) string {
@@ -108,6 +122,12 @@ func normalize(st *State) {
 	}
 	if st.PendingScopes == nil {
 		st.PendingScopes = map[string][]string{}
+	}
+	if st.Announcements == nil {
+		st.Announcements = []Announcement{}
+	}
+	if st.ShownAnnouncementIDs == nil {
+		st.ShownAnnouncementIDs = []int64{}
 	}
 }
 

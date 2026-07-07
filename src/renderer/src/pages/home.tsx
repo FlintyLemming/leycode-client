@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useAction, useApp } from "@/store/app-store";
-import { folderCountOf, profileStatusOf, relativeTime } from "./home-selectors";
+import { folderCountOf, profileStatusOf, relativeTime, sortAnnouncements } from "./home-selectors";
 
 const statusVariant: Record<string, "green" | "outline" | "amber" | "blue" | "red"> = {
   applied: "green",
@@ -14,6 +14,12 @@ const statusVariant: Record<string, "green" | "outline" | "amber" | "blue" | "re
   partial: "amber",
   mapping: "blue",
   failed: "red",
+};
+
+const levelMeta: Record<string, { label: string; tone: "red" | "amber" | "blue"; border: string }> = {
+  critical: { label: "紧急", tone: "red", border: "border-l-red-500" },
+  warn: { label: "提醒", tone: "amber", border: "border-l-amber-500" },
+  info: { label: "通知", tone: "blue", border: "border-l-blue-500" },
 };
 
 export default function HomePage() {
@@ -117,7 +123,28 @@ export default function HomePage() {
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Megaphone className="h-4 w-4" /> 公告</CardTitle></CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">公告功能待中台就绪。</p>
+          {snap.announcements.length === 0 ? (
+            <p className="text-sm text-muted-foreground">暂无公告。</p>
+          ) : (
+            <div className="space-y-2">
+              {sortAnnouncements(snap.announcements).map((a) => {
+                const meta = levelMeta[a.level] ?? levelMeta.info;
+                return (
+                  <div key={a.id} className={`space-y-1 rounded-md border border-l-4 p-3 ${meta.border}`}>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={meta.tone} dot>{meta.label}</Badge>
+                      <span className="text-sm font-medium">{a.title}</span>
+                    </div>
+                    <p className="whitespace-pre-wrap text-sm text-muted-foreground">{a.body}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(a.publishedAt).toLocaleString("zh-CN")} 发布
+                      {a.expiresAt ? ` · ${new Date(a.expiresAt).toLocaleString("zh-CN")} 过期` : ""}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 

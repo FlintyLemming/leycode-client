@@ -89,6 +89,51 @@ func (c *Core) OnSettings(s hubapi.ClientSettings) {
 	c.settings = s
 }
 
+func (c *Core) AnnouncementsEtag() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.st.Get().AnnouncementsEtag
+}
+
+// OnAnnouncements 摄取全量 active 集（块五 §4.4/D5）：与已展示 id 集比对，
+// 新公告逐条 emit announcement_new（critical 弹窗由 tray 侧决定）；
+// 已展示集收敛为当前集（消失即出集；改期复活视为重新生效，会再弹）。
+func (c *Core) OnAnnouncements(resp *hubapi.AnnouncementsResponse) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st := c.st.Get()
+	if resp.Etag == st.AnnouncementsEtag {
+		return // dist_etag_enabled=false 恒 200 场景：集合未变，静默
+	}
+	shown := map[int64]bool{}
+	for _, id := range st.ShownAnnouncementIDs {
+		shown[id] = true
+	}
+	var fresh []hubapi.AnnouncementItem
+	for _, a := range resp.Announcements {
+		if !shown[a.ID] {
+			fresh = append(fresh, a)
+		}
+	}
+	c.st.Update(func(s *state.State) {
+		s.Announcements = nil
+		s.ShownAnnouncementIDs = nil
+		for _, a := range resp.Announcements {
+			s.Announcements = append(s.Announcements, state.Announcement{
+				ID: a.ID, Level: a.Level, Title: a.Title, Body: a.Body,
+				PublishedAt: a.PublishedAt, ExpiresAt: a.ExpiresAt,
+			})
+			s.ShownAnnouncementIDs = append(s.ShownAnnouncementIDs, a.ID)
+		}
+		s.AnnouncementsEtag = resp.Etag
+	})
+	for _, a := range fresh {
+		c.emit("announcement_new", map[string]any{"id": a.ID, "level": a.Level, "title": a.Title})
+		c.log.Info("新公告", "id", a.ID, "level", a.Level, "title", a.Title)
+	}
+	c.emitStateLocked()
+}
+
 func (c *Core) OnAuthInvalid(message string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

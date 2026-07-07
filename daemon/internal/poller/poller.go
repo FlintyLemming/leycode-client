@@ -18,6 +18,9 @@ type Hooks interface {
 	OnAuthInvalid(message string)
 	OnNetError(message string, consecutive int)
 	OnRecovered()
+	// 公告短拉（块五 D1：每轮 config 返回后顺带一次，与 config 各自 ETag）
+	AnnouncementsEtag() string
+	OnAnnouncements(resp *hubapi.AnnouncementsResponse)
 }
 
 var defaultSettings = hubapi.ClientSettings{LongPollWait: 25, EtagEnabled: true, FailureRollback: true}
@@ -73,6 +76,24 @@ func (p *Poller) refreshSettings(api *hubapi.Client) {
 	p.settings, p.settingsEtag = *s, etag
 	p.hooks.OnSettings(p.settings)
 	p.log.Info("分发参数已更新", "longPollWait", s.LongPollWait, "etagEnabled", s.EtagEnabled, "failureRollback", s.FailureRollback)
+}
+
+// fetchAnnouncements 是尽力而为的旁路：失败只记日志，不计入 config 的连败/离线判定；
+// 鉴权失效也交由 config 主路径驱动重登录。
+func (p *Poller) fetchAnnouncements(api *hubapi.Client) {
+	etag := ""
+	if p.settings.EtagEnabled {
+		etag = p.hooks.AnnouncementsEtag()
+	}
+	resp, notMod, err := api.Announcements(context.Background(), etag)
+	if err != nil {
+		p.log.Warn("公告短拉失败（下一轮再试）", "err", err.Error())
+		return
+	}
+	if notMod {
+		return
+	}
+	p.hooks.OnAnnouncements(resp)
 }
 
 func (p *Poller) backoff(n int) time.Duration {
@@ -148,6 +169,7 @@ func (p *Poller) Run() {
 		default:
 			p.hooks.HandlePayload(resp, intent)
 		}
+		p.fetchAnnouncements(api)
 		if consecutive > 0 {
 			consecutive = 0
 			p.hooks.OnRecovered()

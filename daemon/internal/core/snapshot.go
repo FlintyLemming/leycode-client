@@ -35,6 +35,15 @@ type SnapApplied struct {
 	AppliedAt  string `json:"appliedAt"`
 }
 
+type SnapAnnouncement struct {
+	ID          int64   `json:"id"`
+	Level       string  `json:"level"`
+	Title       string  `json:"title"`
+	Body        string  `json:"body"`
+	PublishedAt string  `json:"publishedAt"`
+	ExpiresAt   *string `json:"expiresAt"`
+}
+
 type SnapLastApply struct {
 	Base   *SnapApplied           `json:"base"`
 	Groups map[string]SnapApplied `json:"groups"`
@@ -56,6 +65,7 @@ type Snapshot struct {
 	PendingScopes         map[string][]string      `json:"pendingScopes"`
 	FailedFolders         map[string]string        `json:"failedFolders"`
 	MappingInProgress     []int64                  `json:"mappingInProgress"`
+	Announcements         []SnapAnnouncement       `json:"announcements"`
 	LastSeenEtag          string                   `json:"lastSeenEtag"`
 	LastPollAt            string                   `json:"lastPollAt"`
 	BasePending           bool                     `json:"basePending"`
@@ -80,6 +90,7 @@ func (c *Core) snapshotLocked() Snapshot {
 		ProjectPaths:          st.ProjectPaths,
 		ProfileProjects:       map[string][]SnapProject{},
 		LastApply:             SnapLastApply{Groups: map[string]SnapApplied{}},
+		Announcements:         []SnapAnnouncement{},
 		PendingScopes:         st.PendingScopes,
 		FailedFolders:         c.failedFolders,
 		MappingInProgress:     []int64{},
@@ -107,6 +118,12 @@ func (c *Core) snapshotLocked() Snapshot {
 			out = append(out, SnapProject{Slug: p.Slug, Name: p.Name, TargetHint: p.TargetHint, Enabled: p.Enabled})
 		}
 		snap.ProfileProjects[k] = out
+	}
+	for _, a := range st.Announcements {
+		snap.Announcements = append(snap.Announcements, SnapAnnouncement{
+			ID: a.ID, Level: a.Level, Title: a.Title, Body: a.Body,
+			PublishedAt: a.PublishedAt, ExpiresAt: a.ExpiresAt,
+		})
 	}
 	if st.LastApply.Base != nil {
 		snap.LastApply.Base = &SnapApplied{RevisionID: st.LastApply.Base.RevisionID, Checksum: st.LastApply.Base.Checksum, AppliedAt: st.LastApply.Base.AppliedAt}

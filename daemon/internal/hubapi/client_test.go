@@ -90,6 +90,34 @@ func TestAckPostsCamelCaseBody(t *testing.T) {
 	}
 }
 
+func TestAnnouncementsEtag(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer ldk_t" {
+			w.WriteHeader(401)
+			return
+		}
+		if r.Header.Get("If-None-Match") == "a1" {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", "a1")
+		io.WriteString(w, `{"etag":"a1","announcements":[{"id":3,"level":"critical","title":"T","body":"B","publishedAt":"2026-07-07T00:00:00.000Z","expiresAt":null}]}`)
+	}))
+	defer srv.Close()
+	c, _ := New(srv.URL, func() string { return "ldk_t" }, nopLog())
+	resp, notMod, err := c.Announcements(context.Background(), "")
+	if err != nil || notMod || resp.Etag != "a1" {
+		t.Fatalf("公告首取失败: %v %v", err, resp)
+	}
+	if len(resp.Announcements) != 1 || resp.Announcements[0].Level != "critical" || resp.Announcements[0].ExpiresAt != nil {
+		t.Fatalf("公告解析错误: %+v", resp.Announcements)
+	}
+	_, notMod, err = c.Announcements(context.Background(), "a1")
+	if err != nil || !notMod {
+		t.Fatalf("带 etag 应 304: %v", err)
+	}
+}
+
 func TestSettingsEtag(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("If-None-Match") == "e1" {

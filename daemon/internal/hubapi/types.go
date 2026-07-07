@@ -88,6 +88,21 @@ type AuditBody struct {
 	Detail     string `json:"detail"`
 }
 
+// AnnouncementItem 对齐 hub DeviceAnnouncementItem（块五 §4.4：服务端已按 isActive + 定向过滤）。
+type AnnouncementItem struct {
+	ID          int64   `json:"id"`
+	Level       string  `json:"level"` // info | warn | critical
+	Title       string  `json:"title"`
+	Body        string  `json:"body"`
+	PublishedAt string  `json:"publishedAt"`
+	ExpiresAt   *string `json:"expiresAt"`
+}
+
+type AnnouncementsResponse struct {
+	Etag          string             `json:"etag"`
+	Announcements []AnnouncementItem `json:"announcements"`
+}
+
 type ClientSettings struct {
 	LongPollWait    int  `json:"longPollWait"`
 	EtagEnabled     bool `json:"etagEnabled"`

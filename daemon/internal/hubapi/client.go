@@ -205,6 +205,41 @@ func (c *Client) SetSync(ctx context.Context, enabled bool) error {
 	return err
 }
 
+// Announcements 短拉本组 active 公告集（块五 D1：与 config 各自 ETag）。
+// 与 Settings 同款：真 HTTP 头 If-None-Match；etag 以响应体为准（与 ETag 头同值）。
+func (c *Client) Announcements(ctx context.Context, etag string) (*AnnouncementsResponse, bool, error) {
+	u := *c.base
+	u.Path = "/api/device/announcements"
+	cctx, cancel := context.WithTimeout(ctx, stdTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(cctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, false, err
+	}
+	if t := c.token(); t != "" {
+		req.Header.Set("Authorization", "Bearer "+t)
+	}
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotModified {
+		return nil, true, nil
+	}
+	if resp.StatusCode >= 400 {
+		return nil, false, &APIError{Status: resp.StatusCode, Code: "ANNOUNCEMENTS_FAILED", Message: resp.Status}
+	}
+	var out AnnouncementsResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, false, err
+	}
+	return &out, false, nil
+}
+
 // Settings 用真 HTTP 头 If-None-Match / ETag（与 config 的 query 参数不同！）。
 func (c *Client) Settings(ctx context.Context, etag string) (*ClientSettings, string, bool, error) {
 	u := *c.base

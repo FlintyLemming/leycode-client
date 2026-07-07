@@ -8,9 +8,12 @@ export type NotifyKind =
   | "pending_paths"
   | "auth_invalid"
   | "binding_removed"
-  | "daemon_down";
+  | "daemon_down"
+  | "announcement_critical";
 
-const IMPORTANT: ReadonlySet<NotifyKind> = new Set(["apply_fail", "pending_paths", "auth_invalid", "daemon_down"]);
+const IMPORTANT: ReadonlySet<NotifyKind> = new Set([
+  "apply_fail", "pending_paths", "auth_invalid", "daemon_down", "announcement_critical",
+]);
 
 export function shouldNotify(level: LocalSettings["notifyLevel"], kind: NotifyKind): boolean {
   if (level === "silent") return false;

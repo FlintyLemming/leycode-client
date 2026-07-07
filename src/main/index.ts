@@ -236,6 +236,14 @@ app.whenReady().then(() => {
         sendNotification(ctx, "binding_removed", "配置集已被移除", `${p.name ?? p.profileId}，本地文件保留`, "config");
         break;
       }
+      case "announcement_new": {
+        // 块五 D5：critical 立即弹窗，warn/info 仅首页公告卡常规展示（数据走快照）
+        const p = payload as { id: number; level: "info" | "warn" | "critical"; title: string };
+        const levelLabel: Record<string, string> = { info: "通知", warn: "提醒", critical: "紧急" };
+        pushTimeline("info", `新公告 · ${levelLabel[p.level] ?? p.level}`, p.title);
+        if (p.level === "critical") sendNotification(ctx, "announcement_critical", "紧急公告", p.title, "home");
+        break;
+      }
       case "poll_error":
         pushTimeline("error", "与中台连接中断", String((payload as { message?: string }).message ?? ""));
         break; // 设计 §十：离线不弹系统通知

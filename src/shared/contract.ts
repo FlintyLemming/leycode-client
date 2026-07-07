@@ -33,6 +33,16 @@ export interface SnapProject {
   enabled: boolean;
 }
 
+/** 块五 §4.4：中台下发的 active 公告（服务端已按生效口径 + 定向过滤）。 */
+export interface SnapAnnouncement {
+  id: number;
+  level: "info" | "warn" | "critical";
+  title: string;
+  body: string;
+  publishedAt: string;
+  expiresAt: string | null;
+}
+
 export interface SnapApplied {
   revisionId: number | null;
   checksum: string;
@@ -54,6 +64,7 @@ export interface DaemonSnapshot {
   /** key = "<profileId>" */
   profileProjects: Record<string, SnapProject[]>;
   lastApply: { base: SnapApplied | null; groups: Record<string, SnapApplied> };
+  announcements: SnapAnnouncement[];
   pendingScopes: Record<string, string[]>;
   /** key = "<profileId|base>:<slug>|<root>" → 错误消息 */
   failedFolders: Record<string, string>;
