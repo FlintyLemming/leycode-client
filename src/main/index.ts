@@ -2,8 +2,9 @@ import { app, BrowserWindow, shell } from "electron";
 import { hostname } from "node:os";
 import path from "node:path";
 import { join } from "node:path";
-import type { Bootstrap, ClientEventName, ClientEvents, DaemonSnapshot, TimelineEvent, WslStatus } from "@shared/contract";
+import type { Bootstrap, ClaudeCliStatus, ClientEventName, ClientEvents, DaemonSnapshot, TimelineEvent, WslStatus } from "@shared/contract";
 import { LoginFlow } from "./auth";
+import { ClaudeInstaller, detectClaudeCli } from "./claude-cli";
 import { DaemonClient } from "./daemon";
 import { createLogger, type Logger } from "./log";
 import { SettingsStore } from "./settings";
@@ -21,6 +22,10 @@ export interface Ctx {
   daemon: DaemonClient | null;
   snapshot: DaemonSnapshot | null;
   loginFlow: LoginFlow | null;
+  claudeCli: ClaudeCliStatus | null;
+  claudeInstaller: ClaudeInstaller | null;
+  refreshClaudeCli(): Promise<ClaudeCliStatus>;
+  pushTimeline(kind: TimelineEvent["kind"], title: string, detail: string): void;
   quitting: boolean;
   send<K extends ClientEventName>(name: K, payload: ClientEvents[K]): void;
   reboot(): Promise<void>;
@@ -79,6 +84,8 @@ async function boot(c: Ctx): Promise<void> {
     c.log.warn("WSL 不可用，停在引导页", { error: wsl.error });
     return;
   }
+  // Claude CLI 检测不阻塞 daemon 链路（非阻断策略，设计 §一）
+  void c.refreshClaudeCli();
   try {
     await deployDaemon(app.getVersion(), wsl.home, c.log);
   } catch (err) {
@@ -173,6 +180,17 @@ app.whenReady().then(() => {
     daemon: null,
     snapshot: null,
     loginFlow: null,
+    claudeCli: null,
+    claudeInstaller: null,
+    refreshClaudeCli: async () => {
+      ctx.claudeCli = { checking: true, installed: false, version: "", path: "", error: "" };
+      ctx.send("claude_cli_status", ctx.claudeCli);
+      const st = await detectClaudeCli(ctx.log);
+      ctx.claudeCli = st;
+      ctx.send("claude_cli_status", st);
+      return st;
+    },
+    pushTimeline: () => {}, // timeline 创建后接管（同 getTimeline 模式）
     quitting: false,
     send: (name, payload) => ctx.win?.webContents.send("leycode2:event", { name, payload }),
     reboot: () => boot(ctx),
@@ -182,7 +200,7 @@ app.whenReady().then(() => {
       wsl: ctx.wsl,
       daemon: ctx.daemon?.status() ?? { running: false, restarting: false, failures: 0, daemonVersion: "" },
       snapshot: ctx.snapshot,
-      claudeCli: null, // T4 接管为 ctx.claudeCli
+      claudeCli: ctx.claudeCli,
     }),
     startLogin: () => startLogin(ctx),
     getTimeline: () => [], // S8 接管
@@ -205,9 +223,8 @@ app.whenReady().then(() => {
   trayHandle = tray;
   ctx.getTimeline = () => timeline.list();
 
-  const pushTimeline = (kind: Parameters<Timeline["push"]>[0], title: string, detail: string) => {
-    ctx.send("timeline", timeline.push(kind, title, detail));
-  };
+  ctx.pushTimeline = (kind, title, detail) => ctx.send("timeline", timeline.push(kind, title, detail));
+  const pushTimeline = ctx.pushTimeline;
 
   ctx.onDaemonEvent = (name, payload) => {
     const snap = ctx.snapshot;

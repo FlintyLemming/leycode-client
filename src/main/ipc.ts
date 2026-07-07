@@ -1,6 +1,7 @@
 import { clipboard, dialog, ipcMain, shell, app } from "electron";
 import { join } from "node:path";
 import { IPC2, type LocalSettings, type PickedFolder } from "@shared/contract";
+import { ClaudeInstaller } from "./claude-cli";
 import type { Ctx } from "./index";
 import { winToWslPath } from "./wsl";
 
@@ -61,6 +62,35 @@ export function registerIpc(ctx: Ctx): void {
     ctx.log.info("打开 daemon 日志目录", { unc });
     await shell.openPath(unc);
   });
+
+  ipcMain.handle(IPC2.CLAUDE_RECHECK, () => {
+    if (!ctx.wsl?.ok) throw new Error("WSL 未就绪");
+    return ctx.refreshClaudeCli();
+  });
+
+  ipcMain.handle(IPC2.CLAUDE_INSTALL_START, () => {
+    if (!ctx.wsl?.ok) throw new Error("WSL 未就绪");
+    if (ctx.claudeInstaller) throw new Error("已有安装进行中");
+    const installer = new ClaudeInstaller({
+      log: ctx.log,
+      onLine: (line, stream) => ctx.send("claude_install_output", { line, stream }),
+      onDone: (done) => {
+        ctx.claudeInstaller = null;
+        ctx.send("claude_install_done", done);
+        const title =
+          done.phase === "success" ? "Claude CLI 安装成功"
+          : done.phase === "cancelled" ? "Claude CLI 安装已中断"
+          : "Claude CLI 安装失败";
+        ctx.pushTimeline(done.phase === "failed" ? "error" : "info", title, done.message);
+      },
+      recheck: () => ctx.refreshClaudeCli(),
+    });
+    ctx.claudeInstaller = installer;
+    ctx.pushTimeline("info", "开始安装 Claude CLI", "");
+    installer.start();
+  });
+
+  ipcMain.handle(IPC2.CLAUDE_INSTALL_CANCEL, () => ctx.claudeInstaller?.cancel());
 
   ipcMain.handle(IPC2.COPY_TEXT, (_e, text: string) => clipboard.writeText(text));
   ipcMain.handle(IPC2.GET_TIMELINE, () => ctx.getTimeline());
