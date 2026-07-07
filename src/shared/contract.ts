@@ -131,8 +131,11 @@ export interface DaemonProcStatus {
 
 // ---------- Claude CLI（WSL 内；设计 specs/2026-07-07-claude-cli-detect-install-design.md） ----------
 
-/** 安装命令唯一事实源：main 执行、renderer 确认页展示，两侧共用。 */
-export const CLAUDE_INSTALL_COMMAND = "curl -fsSL https://claude.ai/install.sh | bash";
+/** 官方安装脚本地址：main 的包装脚本与 renderer 确认页共用。 */
+export const CLAUDE_INSTALL_SH_URL = "https://claude.ai/install.sh";
+
+/** 确认页展示用的官方一行式命令（实际执行为 main 侧分阶段包装，等效且带进度）。 */
+export const CLAUDE_INSTALL_COMMAND = `curl -fsSL ${CLAUDE_INSTALL_SH_URL} | bash`;
 
 export interface ClaudeCliStatus {
   /** 检测进行中（boot 触发或手动重检） */

@@ -75,14 +75,22 @@ runWsl(["--exec", "bash", "-lc", "command -v claude && claude --version"], log)
 
 ### 3.2 安装 `ClaudeInstaller`
 
+> **修订（2026-07-07 实测）**：官方 install.sh 在第一行输出之前会用完全静默的 `curl -fsSL`
+> 下载约 250MB 的 claude 二进制（本机实测 ~1.1MB/s ≈ 4 分钟零输出），裸跑 `curl | bash`
+> 在 UI 与终端里都表现为假死。实际执行改为**分阶段包装脚本** `claudeInstallScript`：
+> ① `curl -fsS -L` 单独下载 install.sh（错误可见，失败退出码 10）；② 执行前声明大下载，
+> 后台 watcher 盯 `~/.claude/downloads` 每 3 秒汇报已下载 MB 数；③ trap + pkill 双保险清进程组。
+> spawn 增加 `stdio: ["ignore", "pipe", "pipe"]`（stdin=/dev/null 防交互阻塞）；
+> 确认页仍展示官方一行式命令（语义等效）。
+
 ```
-spawn("wsl.exe", ["-e", "bash", "-lc", "curl -fsSL https://claude.ai/install.sh | bash"],
-      { windowsHide: true, env: { ...process.env, WSL_UTF8: "1" } })
+spawn("wsl.exe", ["-e", "bash", "-lc", claudeInstallScript],
+      { windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WSL_UTF8: "1" } })
 ```
 
 - stdout/stderr 各自按行切分（跨 chunk 拼接缓冲，`decodeWslOutput` 解码），逐行回调 `onLine(line, stream)`；每行同时写 main 文件日志（debug 级，截 500 字符）。
 - **单例约束**：模块级持有当前 installer，重复 `start` 抛错（IPC 层透传给 renderer toast）。
-- **超时**：10 分钟无退出 → kill + 按 failed 收尾，message 提示「安装超时（网络原因？）」。
+- **超时**：30 分钟无退出 → kill + 按 failed 收尾，message 提示「安装超时（网络原因？）」（修订：原 10 分钟会误杀慢网络下的正常 250MB 下载）。
 - **cancel()**：kill wsl.exe 子进程 + `runWsl(["--exec", "pkill", "-f", "claude.ai/install.sh"])` 兜底清 WSL 内残留（沿 daemon 孤儿清理模式；探针已证 kill wsl.exe 不传导进 WSL）。收尾 phase=cancelled。
 - **收尾判定**（exit 事件）：
   - 退出码 0 → 自动重检；重检 `installed=true` → success（message 带版本号），否则 failed（「脚本执行成功但未检测到 claude，请查看日志」）。
@@ -139,7 +147,7 @@ spawn("wsl.exe", ["-e", "bash", "-lc", "curl -fsSL https://claude.ai/install.sh 
 |---|---|
 | WSL 未就绪 | `claudeCli = null`，UI 显示「-」，重检/安装 IPC 抛错（前端按钮本就不可达） |
 | 检测超时/异常 | `installed=false + error`，首页不打扰，设置页可见可重检 |
-| 安装超时（10 分钟） | 主动 kill → failed「安装超时（网络原因？）」 |
+| 安装超时（30 分钟） | 主动 kill → failed「安装超时（网络原因？）」 |
 | WSL 无 curl | failed + stderr 关键字识别，提示 `sudo apt install curl` |
 | 退出码 0 但重检未装到 | failed「脚本执行成功但未检测到 claude」（防 PATH 未生效假阳性） |
 | 重复点安装 | main 单例约束抛错 → toast |

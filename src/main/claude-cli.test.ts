@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ClaudeInstallDone } from "@shared/contract";
 import type { Logger } from "./log";
 import type { RunResult } from "./wsl";
-import { ClaudeInstaller, detectClaudeCli, parseClaudeCliOutput } from "./claude-cli";
+import { ClaudeInstaller, claudeInstallScript, detectClaudeCli, parseClaudeCliOutput } from "./claude-cli";
 
 const fakeLog = {
   debug() {}, info() {}, warn() {}, error() {},
@@ -75,9 +75,10 @@ interface Harness {
   orphansKilled: () => boolean;
 }
 
-function makeInstaller(recheckInstalled: boolean, timeoutMs?: number): Harness {
+function makeInstaller(recheckInstalled: boolean, timeoutMs?: number): Harness & { spawnCalls: unknown[][] } {
   const child = new FakeChild();
   const lines: Array<{ line: string; stream: string }> = [];
+  const spawnCalls: unknown[][] = [];
   let orphans = false;
   let resolveDone!: (d: ClaudeInstallDone) => void;
   const done = new Promise<ClaudeInstallDone>((r) => { resolveDone = r; });
@@ -87,13 +88,35 @@ function makeInstaller(recheckInstalled: boolean, timeoutMs?: number): Harness {
     onDone: resolveDone,
     recheck: async () => ({ checking: false, installed: recheckInstalled, version: "2.0.13", path: "/x/claude", error: "" }),
     killOrphans: async () => { orphans = true; },
-    spawnFn: (() => child) as never,
+    spawnFn: ((...args: unknown[]) => { spawnCalls.push(args); return child; }) as never,
     timeoutMs,
   });
-  return { child, lines, done, installer, orphansKilled: () => orphans };
+  return { child, lines, done, installer, orphansKilled: () => orphans, spawnCalls };
 }
 
+describe("claudeInstallScript（分阶段包装，防静默假死）", () => {
+  it("阶段 1 用 -sS 下载 install.sh（错误可见），阶段 2 有 250MB 提示与进度 watcher", () => {
+    expect(claudeInstallScript).toContain("https://claude.ai/install.sh");
+    expect(claudeInstallScript).toContain("-fsS");            // curl 静默但显示错误
+    expect(claudeInstallScript).toContain("1/2");
+    expect(claudeInstallScript).toContain("2/2");
+    expect(claudeInstallScript).toContain("250");             // 提前告知大下载
+    expect(claudeInstallScript).toContain(".claude/downloads"); // watcher 盯下载目录
+    expect(claudeInstallScript).toContain("du -m");           // 进度按 MB 汇报
+    expect(claudeInstallScript).toContain("leycode-claude-install"); // cancel 的 pkill 锚点
+  });
+});
+
 describe("ClaudeInstaller", () => {
+  it("spawn 走包装脚本、登录 shell、stdin 接 /dev/null（防交互阻塞）", () => {
+    const h = makeInstaller(true);
+    h.installer.start();
+    const [cmd, args, opts] = h.spawnCalls[0] as [string, string[], { stdio?: unknown[] }];
+    expect(cmd).toBe("wsl.exe");
+    expect(args).toEqual(["-e", "bash", "-lc", claudeInstallScript]);
+    expect(opts.stdio?.[0]).toBe("ignore");
+  });
+
   it("跨 chunk 拆行 + 退出码 0 且重检命中 → success（带版本）", async () => {
     const h = makeInstaller(true);
     h.installer.start();

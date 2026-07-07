@@ -5,7 +5,7 @@
  * PATH 由 .profile/.bashrc 注入，`wsl --exec which claude` 这类非登录 shell 找不到。
  */
 import { spawn } from "node:child_process";
-import { CLAUDE_INSTALL_COMMAND, type ClaudeCliStatus, type ClaudeInstallDone } from "@shared/contract";
+import { CLAUDE_INSTALL_SH_URL, type ClaudeCliStatus, type ClaudeInstallDone } from "@shared/contract";
 import type { Logger } from "./log";
 import { runWsl, type RunResult } from "./wsl";
 import { decodeWslOutput } from "./wsl-parse";
@@ -36,6 +36,41 @@ export async function detectClaudeCli(log: Logger, run: WslRunner = runWsl): Pro
   log.info("Claude CLI 已检测到", { path, version });
   return { checking: false, installed: true, version, path, error: "" };
 }
+
+/**
+ * 分阶段包装脚本，替代裸 `curl -fsSL … | bash`。
+ * 实测根因（2026-07-07）：官方 install.sh 在打印第一行输出之前，会用完全静默的
+ * curl -fsSL 下载约 250MB 的 claude 二进制——普通网络下有数分钟零输出，
+ * 在 UI 和终端里都表现为"卡死"。包装脚本做三件事：
+ *  1. 先单独下载 install.sh（-sS：静默但错误可见），失败立刻退出而不是被管道吞掉；
+ *  2. 执行前声明大下载，并用后台 watcher 盯 ~/.claude/downloads 每 3 秒汇报已下载 MB 数；
+ *  3. trap 确保被中断（pkill）时连同 watcher/内层 curl 一起进程组退场。
+ * 临时文件名 leycode-claude-install 同时是 cancel() 里 pkill 的匹配锚点。
+ */
+export const claudeInstallScript = `set -u
+trap 'kill 0 2>/dev/null' TERM INT
+tmp=/tmp/leycode-claude-install.sh
+echo "[leycode] 1/2 下载官方安装脚本 install.sh ..."
+if ! curl -fsS -L --connect-timeout 20 -o "$tmp" ${CLAUDE_INSTALL_SH_URL}; then
+  echo "[leycode] install.sh 下载失败（网络不通？）" >&2
+  exit 10
+fi
+echo "[leycode] 2/2 执行安装脚本：首次需下载约 250MB 组件，速度取决于网络，进度每 3 秒刷新——"
+(
+  while sleep 3; do
+    f=$(ls -t "$HOME"/.claude/downloads/claude-* 2>/dev/null | head -n 1)
+    if [ -n "$f" ]; then
+      echo "[leycode] 组件已下载 $(du -m "$f" 2>/dev/null | cut -f1) MB ..."
+    fi
+  done
+) &
+watcher=$!
+bash "$tmp"
+rc=$?
+kill "$watcher" 2>/dev/null
+rm -f "$tmp"
+exit $rc
+`;
 
 export interface ClaudeInstallerOpts {
   log: Logger;
@@ -74,28 +109,36 @@ export class ClaudeInstaller {
 
   start(): void {
     const spawnFn = this.opts.spawnFn ?? spawn;
-    const child = spawnFn("wsl.exe", ["-e", "bash", "-lc", CLAUDE_INSTALL_COMMAND], {
+    // stdin 接 /dev/null：install.sh 及其拉起的 claude install 检测到非 TTY 即走非交互路径，
+    // 不给任何 read 阻塞的机会
+    const child = spawnFn("wsl.exe", ["-e", "bash", "-lc", claudeInstallScript], {
       windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, WSL_UTF8: "1" },
     }) as unknown as ChildLike;
     this.child = child;
-    this.opts.log.info("claude install 启动", { command: CLAUDE_INSTALL_COMMAND });
+    this.opts.log.info("claude install 启动", { url: CLAUDE_INSTALL_SH_URL });
     this.wireStream(child.stdout, "stdout");
     this.wireStream(child.stderr, "stderr");
     child.on("error", (err) => this.finish("failed", null, `安装进程启动失败：${err.message}`));
     child.on("exit", (code) => void this.onExit(code));
+    // 250MB 组件 + 慢网络：10 分钟会误杀正常下载，放宽到 30 分钟（有中断按钮兜底）
     this.timer = setTimeout(() => {
       this.timedOut = true;
       child.kill();
-    }, this.opts.timeoutMs ?? 10 * 60 * 1000);
+    }, this.opts.timeoutMs ?? 30 * 60 * 1000);
   }
 
   async cancel(): Promise<void> {
     if (this.finished || !this.child) return;
     this.cancelled = true;
     this.child.kill();
-    // 探针实测 kill wsl.exe 不传导进 WSL——pkill 兜底（同 daemon 孤儿清理套路）
-    await (this.opts.killOrphans ?? (() => runWsl(["--exec", "pkill", "-f", "claude.ai/install.sh"], this.opts.log).then(() => undefined)))();
+    // 探针实测 kill wsl.exe 不传导进 WSL——pkill 兜底（同 daemon 孤儿清理套路）：
+    // 先杀包装/内层 bash（触发 trap 清进程组），再补杀可能残留的二进制下载 curl
+    await (this.opts.killOrphans ?? (async () => {
+      await runWsl(["--exec", "pkill", "-f", "leycode-claude-install"], this.opts.log);
+      await runWsl(["--exec", "pkill", "-f", "claude-code-releases"], this.opts.log);
+    }))();
   }
 
   private wireStream(stream: NodeJS.EventEmitter, name: "stdout" | "stderr"): void {

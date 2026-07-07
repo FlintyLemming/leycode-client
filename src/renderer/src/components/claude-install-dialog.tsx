@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, Loader2 } from "lucide-react";
+import { ArrowDown } from "lucide-react";
 import { CLAUDE_INSTALL_COMMAND, type ClaudeInstallDone } from "@shared/contract";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -84,6 +84,9 @@ export function ClaudeInstallDialog() {
                 将在 WSL（{boot?.wsl?.distro || "-"}）内执行官方安装脚本，安装到当前用户目录：
               </p>
               <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">{CLAUDE_INSTALL_COMMAND}</pre>
+              <p className="text-xs text-muted-foreground">
+                安装需下载约 250MB 组件，耗时取决于网络（通常数分钟）；客户端会分阶段执行并每 3 秒刷新下载进度。
+              </p>
             </div>
           ) : (
             <div className="relative">
@@ -130,7 +133,8 @@ export function ClaudeInstallDialog() {
             )}
             {running && (
               <Button variant="outline" onClick={() => void api.claudeCli.installCancel()}>
-                <Loader2 className="mr-1 h-4 w-4 animate-spin" /> 中断安装
+                <span className="mr-1.5 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />
+                中断安装
               </Button>
             )}
             {(phase === "failed" || phase === "cancelled") && (
