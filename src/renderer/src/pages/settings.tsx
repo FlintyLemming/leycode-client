@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, FolderOpen } from "lucide-react";
+import { Copy, FolderOpen, Loader2, RefreshCw } from "lucide-react";
 import type { DeviceGroupOption, LocalSettings } from "@shared/contract";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 }
 
 export default function SettingsPage() {
-  const { api, boot, snapshot, refreshBootstrap } = useApp();
+  const { api, boot, snapshot, refreshBootstrap, claudeCli, setClaudeInstallOpen } = useApp();
   const [local, setLocal] = useState<LocalSettings | null>(boot?.settings ?? null);
   const [groupDialog, setGroupDialog] = useState(false);
   const [groups, setGroups] = useState<DeviceGroupOption[]>([]);
@@ -104,6 +104,33 @@ export default function SettingsPage() {
         <CardContent className="space-y-1 text-sm">
           <Row label="客户端版本"><span>{boot?.appVersion}</span></Row>
           <Row label="daemon"><span>{boot?.daemon.daemonVersion || "-"} · {boot?.daemon.running ? "运行中" : "未运行"}</span></Row>
+          <Row label="Claude CLI" hint="WSL 内的 claude 命令">
+            <span className="flex items-center gap-2 text-sm">
+              {!boot?.wsl?.ok ? (
+                <span>-</span>
+              ) : !claudeCli || claudeCli.checking ? (
+                <span className="flex items-center gap-1 text-muted-foreground">
+                  <Loader2 className="h-3 w-3 animate-spin" /> 检测中…
+                </span>
+              ) : claudeCli.error ? (
+                <span className="text-destructive" title={claudeCli.error}>检测失败</span>
+              ) : claudeCli.installed ? (
+                <span title={claudeCli.path}>{claudeCli.version ? `v${claudeCli.version} · ` : ""}已安装</span>
+              ) : (
+                <>
+                  <span className="text-muted-foreground">未安装</span>
+                  <Button variant="outline" size="sm" onClick={() => setClaudeInstallOpen(true)}>安装…</Button>
+                </>
+              )}
+              <button
+                aria-label="重新检测 Claude CLI"
+                disabled={!boot?.wsl?.ok || claudeCli?.checking}
+                onClick={() => void api.claudeCli.recheck().catch((e: Error) => errToast(e.message))}
+              >
+                <RefreshCw className="h-3 w-3" />
+              </button>
+            </span>
+          </Row>
           <Row label="设备 ID">
             <span className="flex items-center gap-1 font-mono text-xs">
               {snapshot?.deviceId || "-"}

@@ -1,4 +1,4 @@
-import { Megaphone, Play, RefreshCw, TriangleAlert, WifiOff } from "lucide-react";
+import { Megaphone, Play, RefreshCw, Terminal, TriangleAlert, WifiOff } from "lucide-react";
 import { toast } from "@/components/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useAction, useApp } from "@/store/app-store";
-import { folderCountOf, profileStatusOf, relativeTime, sortAnnouncements } from "./home-selectors";
+import { folderCountOf, profileStatusOf, relativeTime, showClaudeCliCard, sortAnnouncements } from "./home-selectors";
 
 const statusVariant: Record<string, "green" | "outline" | "amber" | "blue" | "red"> = {
   applied: "green",
@@ -23,7 +23,7 @@ const levelMeta: Record<string, { label: string; tone: "red" | "amber" | "blue";
 };
 
 export default function HomePage() {
-  const { api, snapshot, timeline } = useApp();
+  const { api, snapshot, timeline, claudeCli, setClaudeInstallOpen } = useApp();
   const run = useAction();
   if (!api || !snapshot) return null;
   const snap = snapshot;
@@ -49,6 +49,14 @@ export default function HomePage() {
               <Play className="mr-1 h-3 w-3" /> 立即应用
             </Button>
           )}
+        </div>
+      )}
+      {showClaudeCliCard(claudeCli) && (
+        <div className="flex items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+          <span className="flex items-center gap-2">
+            <Terminal className="h-4 w-4" /> 未检测到 Claude CLI——Claude Code 需要它在 WSL 内运行。
+          </span>
+          <Button size="sm" onClick={() => setClaudeInstallOpen(true)}>安装…</Button>
         </div>
       )}
 
