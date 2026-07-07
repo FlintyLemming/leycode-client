@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { DaemonSnapshot } from "@shared/contract";
+import type { ClaudeCliStatus, DaemonSnapshot } from "@shared/contract";
 import type { SnapAnnouncement } from "@shared/contract";
-import { folderCountOf, profileStatusOf, sortAnnouncements } from "./home-selectors";
+import { folderCountOf, profileStatusOf, showClaudeCliCard, sortAnnouncements } from "./home-selectors";
 
 const base = {
   daemonVersion: "x", loggedIn: true, serverUrl: "", deviceId: "d", account: null, group: null,
@@ -42,5 +42,24 @@ describe("sortAnnouncements", () => {
     const list = [ann(1, "info", "2026-07-06"), ann(2, "critical", "2026-07-01"), ann(3, "warn", "2026-07-05"), ann(4, "info", "2026-07-07")];
     expect(sortAnnouncements(list).map((a) => a.id)).toEqual([2, 3, 4, 1]);
     expect(list.map((a) => a.id)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe("showClaudeCliCard", () => {
+  const cli: ClaudeCliStatus = { checking: false, installed: false, version: "", path: "", error: "" };
+  it("未安装且检测正常结束 → 显示", () => {
+    expect(showClaudeCliCard(cli)).toBe(true);
+  });
+  it("null（WSL 未就绪）→ 不显示", () => {
+    expect(showClaudeCliCard(null)).toBe(false);
+  });
+  it("检测中 → 不显示", () => {
+    expect(showClaudeCliCard({ ...cli, checking: true })).toBe(false);
+  });
+  it("已安装 → 不显示", () => {
+    expect(showClaudeCliCard({ ...cli, installed: true, version: "2.0.13" })).toBe(false);
+  });
+  it("检测失败 → 首页不打扰（设置页可见）", () => {
+    expect(showClaudeCliCard({ ...cli, error: "boom" })).toBe(false);
   });
 });

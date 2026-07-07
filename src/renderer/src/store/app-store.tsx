@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Bootstrap, DaemonSnapshot, LeycodeApi, LoginState, TimelineEvent } from "@shared/contract";
+import type { Bootstrap, ClaudeCliStatus, DaemonSnapshot, LeycodeApi, LoginState, TimelineEvent } from "@shared/contract";
 import { derivePhase, type AppPhase } from "./derive";
 
 interface AppStore {
@@ -9,6 +9,10 @@ interface AppStore {
   login: LoginState;
   timeline: TimelineEvent[];
   phase: AppPhase;
+  claudeCli: ClaudeCliStatus | null;
+  /** 安装对话框开合放 store：首页提示卡与设置页共用同一入口 */
+  claudeInstallOpen: boolean;
+  setClaudeInstallOpen(open: boolean): void;
   refreshBootstrap(): Promise<void>;
 }
 
@@ -20,12 +24,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<DaemonSnapshot | null>(null);
   const [login, setLogin] = useState<LoginState>({ phase: "idle" });
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
+  const [claudeCli, setClaudeCli] = useState<ClaudeCliStatus | null>(null);
+  const [claudeInstallOpen, setClaudeInstallOpen] = useState(false);
 
   const refreshBootstrap = useCallback(async () => {
     if (!api) return;
     const b = await api.getBootstrap();
     setBoot(b);
     if (b.snapshot) setSnapshot(b.snapshot);
+    setClaudeCli(b.claudeCli);
   }, [api]);
 
   useEffect(() => {
@@ -41,6 +48,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       api.on("wsl_status", () => void refreshBootstrap()),
       api.on("daemon_status", () => void refreshBootstrap()),
       api.on("timeline", (ev) => setTimeline((t) => [ev, ...t].slice(0, 50))),
+      api.on("claude_cli_status", setClaudeCli),
     ];
     const onError = (e: ErrorEvent) => api.system.reportError(e.message, e.error?.stack);
     window.addEventListener("error", onError);
@@ -52,8 +60,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const phase = derivePhase(api !== null, boot, snapshot, login);
   const value = useMemo(
-    () => ({ api, boot, snapshot, login, timeline, phase, refreshBootstrap }),
-    [api, boot, snapshot, login, timeline, phase, refreshBootstrap],
+    () => ({ api, boot, snapshot, login, timeline, phase, claudeCli, claudeInstallOpen, setClaudeInstallOpen, refreshBootstrap }),
+    [api, boot, snapshot, login, timeline, phase, claudeCli, claudeInstallOpen, refreshBootstrap],
   );
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

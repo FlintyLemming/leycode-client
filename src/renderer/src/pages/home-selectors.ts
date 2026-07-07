@@ -1,4 +1,4 @@
-import type { DaemonSnapshot, SnapAnnouncement } from "@shared/contract";
+import type { ClaudeCliStatus, DaemonSnapshot, SnapAnnouncement } from "@shared/contract";
 
 export interface ProfileStatus {
   kind: "applied" | "awaiting" | "partial" | "failed" | "mapping";
@@ -34,6 +34,11 @@ export function sortAnnouncements(list: SnapAnnouncement[]): SnapAnnouncement[] 
   return [...list].sort(
     (a, b) => rank[a.level] - rank[b.level] || b.publishedAt.localeCompare(a.publishedAt),
   );
+}
+
+/** 首页 Claude CLI 提示卡显隐：未安装才提示；检测失败不在首页打扰（设置页可见）。 */
+export function showClaudeCliCard(st: ClaudeCliStatus | null): boolean {
+  return !!st && !st.checking && !st.installed && !st.error;
 }
 
 export function relativeTime(iso: string): string {
