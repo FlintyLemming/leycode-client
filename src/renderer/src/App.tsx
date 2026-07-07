@@ -10,6 +10,7 @@ import ConfigPage from "@/pages/config";
 import SettingsPage from "@/pages/settings";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AuthInvalidBanner, InitialApplyDialog } from "@/components/global-dialogs";
+import { ClaudeInstallDialog } from "@/components/claude-install-dialog";
 
 type Tab = "home" | "config" | "settings";
 
@@ -37,6 +38,7 @@ function MainShell() {
         {tab === "settings" && <SettingsPage />}
       </main>
       <InitialApplyDialog />
+      <ClaudeInstallDialog />
     </div>
   );
 }
