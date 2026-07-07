@@ -85,7 +85,8 @@ export function ClaudeInstallDialog() {
               </p>
               <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">{CLAUDE_INSTALL_COMMAND}</pre>
               <p className="text-xs text-muted-foreground">
-                安装需下载约 250MB 组件，耗时取决于网络（通常数分钟）；客户端会分阶段执行并每 3 秒刷新下载进度。
+                官方安装流程共需下载两段约 250MB 组件（约 500MB 流量），整体通常 5-15 分钟；
+                第一段有实时进度，第二段官方脚本无进度可显示，客户端会定期提示仍在执行。
               </p>
             </div>
           ) : (

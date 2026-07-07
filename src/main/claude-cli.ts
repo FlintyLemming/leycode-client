@@ -46,6 +46,12 @@ export async function detectClaudeCli(log: Logger, run: WslRunner = runWsl): Pro
  *  2. 执行前声明大下载，并用后台 watcher 盯 ~/.claude/downloads 每 3 秒汇报已下载 MB 数；
  *  3. trap 确保被中断（pkill）时连同 watcher/内层 curl 一起进程组退场。
  * 临时文件名 leycode-claude-install 同时是 cancel() 里 pkill 的匹配锚点。
+ *
+ * watcher 实测校准（2026-07-07）：官方流程实际下载**两次** 250MB——
+ * install.sh 先下到 ~/.claude/downloads（可见增长），随后 claude install 又在
+ * 内存里下载一遍 native build，仅在完成时一次性写入 ~/.local/share/claude
+ * （期间零输出零文件增长，本机实测约 228 秒）。因此 watcher：
+ * 两个目录都盯、数值不变时不重复刷屏、静默 30 秒给一条带耗时的心跳。
  */
 export const claudeInstallScript = `set -u
 trap 'kill 0 2>/dev/null' TERM INT
@@ -55,12 +61,23 @@ if ! curl -fsS -L --connect-timeout 20 -o "$tmp" ${CLAUDE_INSTALL_SH_URL}; then
   echo "[leycode] install.sh 下载失败（网络不通？）" >&2
   exit 10
 fi
-echo "[leycode] 2/2 执行安装脚本：首次需下载约 250MB 组件，速度取决于网络，进度每 3 秒刷新——"
+echo "[leycode] 2/2 执行安装脚本：官方流程共需下载两段约 250MB 组件（第二段无进度可显示），整体通常 5-15 分钟——"
 (
+  last=""
+  quiet=0
   while sleep 3; do
-    f=$(ls -t "$HOME"/.claude/downloads/claude-* 2>/dev/null | head -n 1)
-    if [ -n "$f" ]; then
-      echo "[leycode] 组件已下载 $(du -m "$f" 2>/dev/null | cut -f1) MB ..."
+    d=$(du -m "$HOME"/.claude/downloads/claude-* 2>/dev/null | sort -rn | head -n 1 | cut -f1)
+    v=$(du -sm "$HOME/.local/share/claude" 2>/dev/null | cut -f1)
+    cur="\${d:-0}:\${v:-0}"
+    if [ "$cur" != "$last" ]; then
+      last="$cur"
+      quiet=0
+      echo "[leycode] 进度：安装包 \${d:-0} MB，已安装组件 \${v:-0} MB"
+    else
+      quiet=$((quiet + 1))
+      if [ $((quiet % 10)) -eq 0 ]; then
+        echo "[leycode] 仍在执行（已 \${SECONDS} 秒）：claude install 阶段的第二段下载不落盘、无进度，请耐心等待或中断"
+      fi
     fi
   done
 ) &

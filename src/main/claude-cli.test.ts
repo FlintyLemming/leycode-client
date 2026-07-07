@@ -105,6 +105,13 @@ describe("claudeInstallScript（分阶段包装，防静默假死）", () => {
     expect(claudeInstallScript).toContain("du -m");           // 进度按 MB 汇报
     expect(claudeInstallScript).toContain("leycode-claude-install"); // cancel 的 pkill 锚点
   });
+  it("watcher 去重且覆盖第二阶段（claude install 内存下载不落盘）", () => {
+    // 实测：claude install 会把 ~250MB native build 再下载一遍且只在完成时写盘，
+    // 期间零输出零文件增长——watcher 必须(1)不重复刷相同数值(2)静默期给心跳
+    expect(claudeInstallScript).toContain(".local/share/claude"); // 第二阶段落盘目录也盯
+    expect(claudeInstallScript).toContain("仍在执行");            // 无进度时的心跳文案
+    expect(claudeInstallScript).toMatch(/last=/);                 // 数值去重
+  });
 });
 
 describe("ClaudeInstaller", () => {

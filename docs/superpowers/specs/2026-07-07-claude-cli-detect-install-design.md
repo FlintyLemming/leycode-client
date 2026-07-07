@@ -82,6 +82,11 @@ runWsl(["--exec", "bash", "-lc", "command -v claude && claude --version"], log)
 > 后台 watcher 盯 `~/.claude/downloads` 每 3 秒汇报已下载 MB 数；③ trap + pkill 双保险清进程组。
 > spawn 增加 `stdio: ["ignore", "pipe", "pipe"]`（stdin=/dev/null 防交互阻塞）；
 > 确认页仍展示官方一行式命令（语义等效）。
+>
+> **修订 2（同日二次实测）**：官方流程实际下载**两次** 250MB——install.sh 下到
+> `~/.claude/downloads`（可见增长）后，`claude install` 又在内存里重下一遍 native build，
+> 仅完成时一次性写入 `~/.local/share/claude`（期间零输出零文件增长，实测 ~228s）。
+> watcher 因此升级：两个目录都盯、数值去重不刷屏、静默 30s 输出带耗时的心跳行。
 
 ```
 spawn("wsl.exe", ["-e", "bash", "-lc", claudeInstallScript],
