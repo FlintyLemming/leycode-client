@@ -67,13 +67,13 @@ export default {
           DEFAULT: "rgb(var(--popover) / <alpha-value>)",
           foreground: "rgb(var(--popover-foreground) / <alpha-value>)",
         },
-        blue: scale("var(--blue)"),
-        red: scale("var(--red)"),
-        amber: scale("var(--amber)"),
-        green: scale("var(--green)"),
-        teal: scale("var(--teal)"),
-        purple: scale("var(--purple)"),
-        pink: scale("var(--pink)"),
+        blue: scale("--blue"),
+        red: scale("--red"),
+        amber: scale("--amber"),
+        green: scale("--green"),
+        teal: scale("--teal"),
+        purple: scale("--purple"),
+        pink: scale("--pink"),
       },
       borderRadius: {
         sm: "6px",
@@ -128,7 +128,7 @@ export default {
 function scale(varName) {
   const out = {};
   for (const step of [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000]) {
-    out[step] = `rgb(${varName}-${step} / <alpha-value>)`;
+    out[step] = `rgb(var(${varName}-${step}) / <alpha-value>)`;
   }
   return out;
 }
